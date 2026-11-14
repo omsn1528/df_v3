@@ -1,0 +1,155 @@
+name: Android Build & Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test, Sign & Package DataFlow
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run JVM unit tests and Android Lint
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Verify release signing secrets
+        id: signing_check
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [[ "${{ github.ref }}" == refs/tags/v* ]] || [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+              echo "::error::Release signing requires KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets."
+              exit 1
+            fi
+          fi
+
+      - name: Decode release keystore (dataflow-upload.jks)
+        if: steps.signing_check.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/dataflow-upload.jks"
+          test -s "${{ runner.temp }}/dataflow-upload.jks"
+          echo "KEYSTORE_PATH=${{ runner.temp }}/dataflow-upload.jks" >> "$GITHUB_ENV"
+
+      - name: Build Signed Release APK and AAB
+        if: steps.signing_check.outputs.ready == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease bundleRelease -PrequireReleaseSigning=true
+
+      - name: Build Unsigned Verification Check (PR without secrets)
+        if: steps.signing_check.outputs.ready != 'true'
+        run: ./gradlew assembleRelease bundleRelease
+
+      - name: Verify APK and AAB Signing Certificates
+        if: steps.signing_check.outputs.ready == 'true'
+        run: |
+          APK_FILE="app/build/outputs/apk/release/app-release.apk"
+          AAB_FILE="app/build/outputs/bundle/release/app-release.aab"
+          test -f "$APK_FILE"
+          test -f "$AAB_FILE"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_FILE"
+          jarsigner -verify -verbose -certs "$AAB_FILE" | tail -n 15
+
+      - name: Package Signed Artifacts and Generate SHA-256 Checksums
+        if: steps.signing_check.outputs.ready == 'true'
+        run: |
+          VERSION_TAG="${GITHUB_REF_NAME:-v2.1}"
+          mkdir -p release-artifacts
+          cp app/build/outputs/apk/release/app-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-signed.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/DataFlow-${VERSION_TAG}-signed.aab"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/DataFlow-${VERSION_TAG}-debug.apk"
+          (
+            cd release-artifacts
+            sha256sum *.apk *.aab > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          cat release-artifacts/SHA256SUMS.txt
+
+      - name: Clean up temporary keystore file
+        if: always()
+        run: rm -f "${{ runner.temp }}/dataflow-upload.jks"
+
+      - name: Upload Signed Build Artifacts
+        if: steps.signing_check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataflow-signed-artifacts
+          retention-days: 30
+          path: |
+            release-artifacts/*.apk
+            release-artifacts/*.aab
+            release-artifacts/SHA256SUMS.txt
+
+      - name: Upload Unsigned CI Artifacts (when signing secrets unavailable)
+        if: steps.signing_check.outputs.ready != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataflow-ci-unsigned
+          retention-days: 14
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-artifacts/*.apk
+            release-artifacts/*.aab
+            release-artifacts/SHA256SUMS.txt
+          generate_release_notes: true

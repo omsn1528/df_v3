@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DataFlow</string>
+    <string name="widget_dashboard_name">DataFlow · Live Dashboard</string>
+    <string name="widget_dashboard_desc">Total used, remaining quota, download/upload split, cycle reset date &amp; days left</string>
+    <string name="widget_compact_name">DataFlow · Compact</string>
+    <string name="widget_compact_desc">Minimal 2×1 widget showing used data, remaining quota, percentage &amp; progress bar</string>
+    <string name="widget_daily_stats_name">DataFlow · Daily Stats</string>
+    <string name="widget_daily_stats_desc">Today, yesterday, 7-day average, daily target &amp; mini 7-day bar chart</string>
+</resources>
