@@ -108,6 +108,7 @@ class MainActivity : Activity() {
     private var days: List<Day> = emptyList()
     private var wifiDays: List<Day> = emptyList()
     private var allAppRows: List<AppRow> = emptyList()
+    private var appPeriodUsage: Usage? = null
     private var appQuery = ""
     private var showSmallApps = false
     private var showHiddenApps = false
@@ -131,7 +132,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         val sp = P.sp(this)
-        val th = sp.getInt("theme", 0)
+        val th = sp.getInt("theme", 1)
         dark = th == 2 || (th == 0 &&
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         setTheme(if (dark) R.style.Theme_DataFlow_Dark else R.style.Theme_DataFlow_Light)
@@ -179,15 +180,46 @@ class MainActivity : Activity() {
             showOnboarding()
         } else {
             show(tab)
+            handleActionIntent(intent)
         }
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (handleActionIntent(intent)) return
         val target = intent?.getIntExtra("target_tab", -1) ?: -1
         if (!onboarding && target in 0..4) {
             go(target)
+        }
+    }
+
+    private fun handleActionIntent(i: Intent?): Boolean {
+        if (i?.action != Eng.ACTION_STOP_APP_DATA) return false
+        val nid = i.getIntExtra("notif_id", -1)
+        if (nid > 0) {
+            try {
+                (getSystemService(NotificationManager::class.java)).cancel(nid)
+            } catch (_: Exception) {
+            }
+        }
+        val pkg = i.getStringExtra("pkg").orEmpty()
+        i.action = null
+        if (pkg.isNotBlank()) {
+            openAppDataSettings(pkg)
+        } else if (!onboarding) {
+            go(1)
+        }
+        return true
+    }
+
+    private fun openAppDataSettings(pkg: String) {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+            toast("Open Mobile data & Wi-Fi to restrict internet access.")
+        } catch (_: Exception) {
+            toast("Unable to open system settings for $pkg.")
+            if (!onboarding) go(1)
         }
     }
 
@@ -203,6 +235,8 @@ class MainActivity : Activity() {
             showOnboarding()
         } else {
             Eng.schedule(this)
+            LiveMonitorService.sync(this)
+            SmartMonitorController.sync(this)
             load()
             if (tab == 0 && more) startSpeed()
         }
@@ -243,7 +277,11 @@ class MainActivity : Activity() {
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
 
     private fun bgTick() {
-        Thread { Eng.tick(this) }.start()
+        Thread {
+            Eng.tick(this)
+            LiveMonitorService.sync(this)
+            SmartMonitorController.sync(this)
+        }.start()
     }
 
     private fun openUrl(url: String) {
@@ -688,12 +726,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildAppRows(u: Usage?): List<AppRow> {
+    private fun buildAppRows(u: Usage?, includeZeroOverrides: Boolean = true): List<AppRow> {
         if (u == null) return emptyList()
         val ovMap = P.appOverrides(this)
         val byUid = HashMap<Int, AppUse>()
         for (au in u.apps) byUid[au.uid] = au
-        if (!useWifi) {
+        if (!useWifi && includeZeroOverrides) {
             for (uid in ovMap.keys) {
                 if (!byUid.containsKey(uid)) {
                     byUid[uid] = AppUse(uid, 0L, 0L, 0L, 0L)
@@ -756,11 +794,13 @@ class MainActivity : Activity() {
     private fun load() {
         val needHourly = tab == 2
         val wantWifi = useWifi && (tab == 1 || tab == 2)
+        val period = P.appPeriod(this)
         Thread {
             val u = Eng.live(this)
             val net = Eng.netMode(this)
             Eng.checkAlerts(this, u)
             Eng.updateOngoingNotification(this, u)
+            LiveMonitorService.sync(this)
             DataFlowWidgetHub.refreshAllWidgets(this, u)
             if (net) Eng.finalizeNet(this, false)
             val d = Db.get(this).all()
@@ -788,8 +828,13 @@ class MainActivity : Activity() {
                 }
             }
 
-            val activeUsageForApps = if (useWifi && tab == 1) wu else u
-            val rows = buildAppRows(activeUsageForApps)
+            val periodU: Usage? = if (tab == 1) {
+                val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
+                Eng.usageForAppPeriod(this, period, netType)
+            } else {
+                if (useWifi) wu else u
+            }
+            val rows = buildAppRows(periodU, includeZeroOverrides = (period == 0))
             val hw: Win? = if (needHourly && net && P.mode(this) == 0)
                 (u.win ?: Cycle.list(this, 1, System.currentTimeMillis()).firstOrNull()) else null
             val hv: List<Double>? = if (hw != null) {
@@ -800,6 +845,7 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 usage = u
                 wifiUsage = wu
+                appPeriodUsage = periodU
                 days = d
                 wifiDays = wDays
                 allAppRows = rows
@@ -1001,12 +1047,14 @@ class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         val cur = u?.win
         val prevKey = m.keys.filter { cur == null || it < cur.s }.maxOrNull()
-        val wk = Cycle.list(this, 7, now).mapNotNull { m[it.s] }
         val mr = Cycle.monthRange(this, now)
-        val month = m.filter { it.key >= mr.s && it.key < mr.e }.values.sum()
+        val monthEntries = m.filter { it.key >= mr.s && it.key < mr.e }
+        val month = monthEntries.values.sum()
         val mday = P.monthStartDay(this)
         val monthSub = if (mday == 1) null else "since ${dateOf(mr.s).format(DateTimeFormatter.ofPattern("d MMM"))}"
-        val high = m.entries.sortedByDescending { it.key }.take(30).maxByOrNull { it.value }
+        val monthAvgSub = monthSub ?: "this month"
+        val avgVal = if (monthEntries.isEmpty()) "-" else fmt(this, month / monthEntries.size)
+        val high = monthEntries.entries.maxByOrNull { it.value }
         fun row(a: View, b: View, top: Int) {
             val r = LinearLayout(this)
             r.orientation = HORIZ
@@ -1016,7 +1064,7 @@ class MainActivity : Activity() {
         }
         row(
             stat(if (monthly) "Last cycle" else "Yesterday", if (prevKey != null) fmt(this, m[prevKey] ?: 0L) else "-", null),
-            stat("Average", if (wk.isEmpty()) "-" else fmt(this, wk.sum() / wk.size), "past windows"), 12
+            stat("Average", avgVal, monthAvgSub), 12
         )
         row(
             stat("This month", fmt(this, month), monthSub),
@@ -1152,7 +1200,7 @@ class MainActivity : Activity() {
     private fun populateAppList(listCol: LinearLayout, w: Win?) {
         listCol.removeAllViews()
         val q = appQuery.trim().lowercase(Locale.getDefault())
-        val sortIdx = P.appSort(this)
+        val sortIdx = 0
         val minKb = P.appMinKb(this)
         val minBytes = minKb.toLong() * P.base(this)
         val filtered = allAppRows.filter {
@@ -1183,15 +1231,16 @@ class MainActivity : Activity() {
         if (userVisible.isEmpty() && smallUser.isEmpty() && sysVisible.isEmpty() && hidden.isEmpty()) {
             val emptyMsg = when {
                 q.isNotEmpty() -> "No apps match \"$appQuery\"."
-                w == null -> "No counting window is active right now."
-                useWifi -> "No app has used Wi-Fi data in this window yet."
-                else -> "No app has used mobile data in this window yet."
+                w == null -> "No counting window is available for this period."
+                useWifi -> "No app has used Wi-Fi data in this period yet."
+                else -> "No app has used mobile data in this period yet."
             }
             listCol.add(card().add(tx(emptyMsg, 14f, pal.sub)), 12)
             return
         }
 
-        val activeTotal = (if (useWifi) wifiUsage?.total else usage?.total)
+        val activeU = appPeriodUsage ?: if (useWifi) wifiUsage else usage
+        val activeTotal = activeU?.total
             ?: (userVisible.sumOf { it.total } + smallUser.sumOf { it.total } + sysVisible.sumOf { it.total })
         val mx = ((userVisible + smallUser + sysVisible).maxOfOrNull { it.total } ?: 1L).coerceAtLeast(1L).toDouble()
         for (ar in userVisible) {
@@ -1294,14 +1343,23 @@ class MainActivity : Activity() {
         })
         col.add(header)
 
-        val activeU = if (useWifi) wifiUsage else usage
-        val w = activeU?.win ?: usage?.win
+        val period = P.appPeriod(this)
+        val activeU = appPeriodUsage ?: if (useWifi) wifiUsage else usage
+        val w = activeU?.win ?: Cycle.appPeriodRange(this, period, System.currentTimeMillis())
         val netPrefix = if (useWifi) "Wi-Fi data" else {
             val sim = P.simSlot(this)
             if (sim == 0) "Mobile data" else "Mobile data (SIM $sim)"
         }
         val totalTxt = if (activeU != null && activeU.ok) " · Total ${fmt(this, activeU.total)}" else ""
-        col.add(tx(if (w != null) "$netPrefix, since ${dts(w.s)}$totalTxt" else netPrefix, 12f, pal.sub), 2)
+        val rangeLabel = when {
+            w == null -> "$netPrefix · Outside active hours"
+            period == 0 -> "$netPrefix · Today, since ${dts(w.s)}$totalTxt"
+            period == 1 -> "$netPrefix · Yesterday (${dts(w.s)})$totalTxt"
+            period == 2 -> "$netPrefix · Day before (${dts(w.s)})$totalTxt"
+            period == 3 -> "$netPrefix · This month (${dayLabel(w.s)} – now)$totalTxt"
+            else -> "$netPrefix · Prev month (${dayLabel(w.s)} – ${dayLabel(w.e - 1L)})$totalTxt"
+        }
+        col.add(tx(rangeLabel, 12f, pal.sub), 2)
 
         if (Build.VERSION.SDK_INT < 29) {
             col.add(card().add(tx("Per-app network statistics require Android 10 or newer.", 14f, pal.sub)), 12)
@@ -1332,7 +1390,7 @@ class MainActivity : Activity() {
             searchWrap.addView(clrBtn)
             col.add(searchWrap, 10)
 
-            // Sort & Tiny threshold strip
+            // Period selector & threshold strip (replaces sort chips, defaults to Today)
             val listCol = LinearLayout(this)
             listCol.orientation = VERT
 
@@ -1342,17 +1400,16 @@ class MainActivity : Activity() {
             controlsRow.orientation = HORIZ
             controlsRow.gravity = Gravity.CENTER_VERTICAL
 
-            val sortLabels = listOf("Sort: Total", "Sort: Bg", "Sort: Fg", "Sort: Name")
-            val curSort = P.appSort(this)
-            for ((idx, lbl) in sortLabels.withIndex()) {
-                val active = idx == curSort
+            val periodLabels = listOf("Today", "Yesterday", "Day before yesterday", "This month", "Previous month")
+            for ((idx, lbl) in periodLabels.withIndex()) {
+                val active = idx == period
                 val chip = tx(lbl, 12f, if (active) pal.accent else pal.sub, active)
                 chip.setPadding(dp(11), dp(6), dp(11), dp(6))
                 chip.background = roundStroke(if (active) pal.tint else pal.card, if (active) pal.accent else pal.line, 12, 1f)
                 chip.isClickable = true
                 chip.setOnClickListener {
-                    P.sp(this).edit().putInt("app_sort", idx).apply()
-                    show(1)
+                    P.sp(this).edit().putInt("app_period", idx).apply()
+                    load()
                 }
                 controlsRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
             }
@@ -1401,7 +1458,8 @@ class MainActivity : Activity() {
     private fun appDialog(ar: AppRow) {
         val dlg = Dialog(this)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val activeU = if (useWifi) wifiUsage else usage
+        val period = P.appPeriod(this)
+        val activeU = appPeriodUsage ?: if (useWifi) wifiUsage else usage
         val total = activeU?.total ?: 0L
         val share = if (total > 0) ar.total * 100.0 / total else 0.0
 
@@ -1437,7 +1495,7 @@ class MainActivity : Activity() {
         summary.add(kv("Total", fmt(this, ar.total)))
         summary.add(kv("Downloaded", fmt(this, ar.rx)))
         summary.add(kv("Uploaded", fmt(this, ar.tx)))
-        summary.add(kv("Share of window", "${String.format("%.1f", share)}%"))
+        summary.add(kv("Share of period", "${String.format("%.1f", share)}%"))
         if (ar.fg + ar.bg > 0) {
             summary.add(kv("Foreground", fmt(this, ar.fg)))
             summary.add(kv("Background", fmt(this, ar.bg)))
@@ -1446,53 +1504,69 @@ class MainActivity : Activity() {
         }
         content.add(summary, 12)
 
-        // Timely / Hourly usage section
+        // Timely usage section (Hourly for Today/Yesterday/Day before yesterday; Daily for Month ranges)
         val timelyBox = LinearLayout(this)
         timelyBox.orientation = VERT
         timelyBox.add(tx("TIMELY USAGE", 12f, pal.sub, true), 14)
-        val w = activeU?.win ?: usage?.win
+        val w = activeU?.win ?: Cycle.appPeriodRange(this, period, System.currentTimeMillis())
+        val isMultiDay = period == 3 || period == 4
         val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
         if (w == null || !Eng.netMode(this)) {
-            timelyBox.add(tx("Hourly breakdown is available when Usage access is enabled during an active window.", 12f, pal.sub), 4)
+            timelyBox.add(tx("Breakdown is available when Usage access is enabled.", 12f, pal.sub), 4)
         } else {
-            val loadingTv = tx("Loading hourly breakdown...", 12f, pal.sub)
+            val loadingTv = tx(if (isMultiDay) "Loading daily breakdown..." else "Loading hourly breakdown...", 12f, pal.sub)
             timelyBox.add(loadingTv, 4)
             Thread {
-                val rawHours = Eng.netQueryUidHourly(this, ar.uid, w, netType)
-                val rawSum = rawHours.sumOf { it.bytes }
-                val scaledHours = if (rawSum > 0L && ar.total != rawSum) {
-                    rawHours.map { h -> HourUse(h.s, h.e, (h.bytes.toDouble() * ar.total / rawSum).toLong()) }
+                val rawSlots = if (isMultiDay) {
+                    Eng.netQueryUidDaily(this, ar.uid, w, netType)
                 } else {
-                    rawHours
+                    Eng.netQueryUidHourly(this, ar.uid, w, netType)
                 }
-                val nonZero = scaledHours.filter { it.bytes > 0L }
+                val rawSum = rawSlots.sumOf { it.bytes }
+                val scaledSlots = if (rawSum > 0L && ar.total != rawSum) {
+                    rawSlots.map { h -> HourUse(h.s, h.e, (h.bytes.toDouble() * ar.total / rawSum).toLong()) }
+                } else {
+                    rawSlots
+                }
+                val nonZero = scaledSlots.filter { it.bytes > 0L }
                 runOnUiThread {
                     if (!dlg.isShowing) return@runOnUiThread
                     timelyBox.removeView(loadingTv)
                     if (nonZero.isEmpty()) {
-                        timelyBox.add(tx("No hourly usage recorded in this window yet.", 12f, pal.sub), 4)
+                        timelyBox.add(tx("No detailed usage recorded in this period.", 12f, pal.sub), 4)
                     } else {
                         val peak = nonZero.maxByOrNull { it.bytes }!!
-                        timelyBox.add(tx("Peak: ${tms(peak.s)} – ${tms(peak.e)} (${fmt(this, peak.bytes)})", 12f, pal.accent, true), 4)
+                        val peakTitle = if (isMultiDay) {
+                            "Peak day: ${dayLabel(peak.s)} (${fmt(this, peak.bytes)})"
+                        } else {
+                            "Peak: ${tms(peak.s)} – ${tms(peak.e)} (${fmt(this, peak.bytes)})"
+                        }
+                        timelyBox.add(tx(peakTitle, 12f, pal.accent, true), 4)
                         val hb = BarView(this, pal)
-                        hb.vals = scaledHours.map { it.bytes.toDouble() }
-                        hb.labels = scaledHours.map { tms(it.s).replace(":00", "").replace(" ", "") }
-                        val selTv = tx("Tap any bar to see exact hour usage.", 12f, pal.sub)
+                        hb.vals = scaledSlots.map { it.bytes.toDouble() }
+                        hb.labels = if (isMultiDay) {
+                            scaledSlots.map { dateOf(it.s).dayOfMonth.toString() }
+                        } else {
+                            scaledSlots.map { tms(it.s).replace(":00", "").replace(" ", "") }
+                        }
+                        val defaultHint = if (isMultiDay) "Tap any bar to see exact day usage." else "Tap any bar to see exact hour usage."
+                        val selTv = tx(defaultHint, 12f, pal.sub)
                         hb.onBarClick = { idx ->
-                            if (idx in scaledHours.indices) {
-                                val h = scaledHours[idx]
-                                selTv.text = "${tms(h.s)} – ${tms(h.e)}: ${fmt(this, h.bytes)}"
+                            if (idx in scaledSlots.indices) {
+                                val h = scaledSlots[idx]
+                                selTv.text = if (isMultiDay) {
+                                    "${dayLabel(h.s)}: ${fmt(this, h.bytes)}"
+                                } else {
+                                    "${tms(h.s)} – ${tms(h.e)}: ${fmt(this, h.bytes)}"
+                                }
                                 selTv.setTextColor(pal.accent)
                             } else {
-                                selTv.text = "Tap any bar to see exact hour usage."
+                                selTv.text = defaultHint
                                 selTv.setTextColor(pal.sub)
                             }
                         }
                         timelyBox.addView(hb, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(6) })
                         timelyBox.add(selTv, 4)
-                        for (h in nonZero.take(12)) {
-                            timelyBox.add(kv("${tms(h.s)} – ${tms(h.e)}", fmt(this, h.bytes)))
-                        }
                     }
                 }
             }.start()
@@ -2464,7 +2538,7 @@ class MainActivity : Activity() {
             )
         )
 
-        val curTheme = sp.getInt("theme", 0)
+        val curTheme = sp.getInt("theme", 1)
         cardSection(
             col,
             "Appearance & Units",
@@ -2526,7 +2600,97 @@ class MainActivity : Activity() {
         ))
         val nmOk = (getSystemService(NotificationManager::class.java)).areNotificationsEnabled()
         val alertSub = if (P.notif(this) && !nmOk) "Blocked in Android settings" else "Notify when usage passes a threshold"
-        nt.add(switchRow("Live status notification", "Ongoing silent notification with remaining data & pace", P.ongoingNotif(this)) { setOngoingNotif(it) })
+        nt.add(switchRow("Live status notification", "Ongoing notification with data used & green-to-red % bar", P.ongoingNotif(this)) { setOngoingNotif(it) })
+
+        // Auto-enable Live Notification sub-row (OFF by default, target defaults to 100%, tappable to customize)
+        val autoOn = P.autoOngoingOn(this)
+        val autoPct = P.autoOngoingPct(this)
+        val autoRow = LinearLayout(this)
+        autoRow.orientation = HORIZ
+        autoRow.gravity = Gravity.CENTER_VERTICAL
+        autoRow.setPadding(dp(16), dp(10), dp(16), dp(10))
+        val autoTextCol = LinearLayout(this)
+        autoTextCol.orientation = VERT
+        autoTextCol.addView(tx("Auto-enable at custom %", 14f, pal.text, true))
+        autoTextCol.addView(tx("Turns live notification ON at ${autoPct}% · Resets next cycle", 12f, pal.sub),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
+        autoRow.addView(autoTextCol, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(10) })
+        val pctPill = tx("${autoPct}%", 12.5f, pal.accent, true)
+        pctPill.setPadding(dp(10), dp(6), dp(10), dp(6))
+        pctPill.background = roundStroke(pal.tint, pal.accent, 10, 1f)
+        pctPill.isClickable = true
+        pctPill.setOnClickListener { autoOngoingPctDialog() }
+        autoRow.addView(pctPill, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(10) })
+        val autoSw = Switch(this)
+        autoSw.isChecked = autoOn
+        autoSw.contentDescription = "Auto-enable at custom %"
+        autoSw.setOnCheckedChangeListener { _, b -> setAutoOngoing(b) }
+        autoRow.addView(autoSw)
+        nt.add(autoRow)
+
+        // Smart Auto High Data Usage Detection (Mobile data only, OFF by default)
+        val smartOn = P.smartDetectOn(this)
+        val sensIdx = P.smartDetectSensitivity(this)
+        val sensLabel = when (sensIdx) { 0 -> "Conservative"; 2 -> "Strict"; else -> "Balanced" }
+        val learnedCount = SmartUsageStore.learnedCount(this)
+        val smartSub = if (!smartOn) {
+            "Off · Detect sudden high mobile data spikes (Wi-Fi excluded)"
+        } else if (!Eng.netMode(this)) {
+            "Requires Usage access for per-app detection"
+        } else {
+            "Mobile data only · $sensLabel ($learnedCount apps learned)"
+        }
+        nt.add(switchRow("Smart high usage detection", smartSub, smartOn) { setSmartDetect(it) })
+        if (smartOn) {
+            val sdBox = LinearLayout(this)
+            sdBox.orientation = VERT
+            sdBox.setPadding(dp(16), dp(2), dp(16), dp(12))
+            val sdScroll = HorizontalScrollView(this)
+            sdScroll.isHorizontalScrollBarEnabled = false
+            val sdRow = LinearLayout(this)
+            sdRow.orientation = HORIZ
+            for ((idx, lbl) in listOf("Conservative", "Balanced", "Strict").withIndex()) {
+                val active = idx == sensIdx
+                val chip = tx(lbl, 12f, if (active) pal.accent else pal.sub, active)
+                chip.setPadding(dp(11), dp(6), dp(11), dp(6))
+                chip.background = if (active) round(pal.tint, 10) else roundStroke(pal.bg, pal.line, 10, 1f)
+                chip.isClickable = true
+                chip.setOnClickListener {
+                    P.sp(this).edit().putInt("smart_detect_sens", idx).apply()
+                    SmartMonitorController.sync(this)
+                    show(4)
+                }
+                sdRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+            }
+            val resetLearnedChip = tx("Reset learned", 12f, pal.bad, true)
+            resetLearnedChip.setPadding(dp(11), dp(6), dp(11), dp(6))
+            resetLearnedChip.background = roundStroke(pal.bg, pal.line, 10, 1f)
+            resetLearnedChip.isClickable = true
+            resetLearnedChip.setOnClickListener {
+                confirmSheet(
+                    "Reset learned app baselines?",
+                    "Clears all locally learned normal rates and OK feedback so Smart Detection relearns from scratch.",
+                    "Reset baselines",
+                    destructive = true
+                ) {
+                    SmartUsageStore.clearAll(this)
+                    SmartMonitorController.refreshBaselinesFromDisk()
+                    toast("Learned app baselines cleared.")
+                    show(4)
+                }
+            }
+            sdRow.addView(resetLearnedChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+            val previewSmartChip = tx("Test alert", 12f, pal.text, true)
+            previewSmartChip.setPadding(dp(11), dp(6), dp(11), dp(6))
+            previewSmartChip.background = roundStroke(pal.bg, pal.line, 10, 1f)
+            previewSmartChip.isClickable = true
+            previewSmartChip.setOnClickListener { testSmartAlert() }
+            sdRow.addView(previewSmartChip)
+            sdScroll.addView(sdRow)
+            sdBox.addView(sdScroll)
+            nt.add(sdBox)
+        }
+
         nt.add(switchRow("Threshold alerts", alertSub, P.notif(this)) { setNotif(it) })
 
         val thrBox = LinearLayout(this)
@@ -2792,7 +2956,122 @@ class MainActivity : Activity() {
             return
         }
         P.sp(this).edit().putBoolean("ongoing", on).apply()
+        if (!on) P.suppressAutoOngoingForCurrentWindow(this)
+        LiveMonitorService.sync(this)
         bgTick()
+    }
+
+    private fun setAutoOngoing(on: Boolean) {
+        if (on && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 26)
+            return
+        }
+        P.sp(this).edit().putBoolean("auto_ongoing_on", on).apply()
+        if (!on) P.clearAutoOngoingActive(this)
+        bgTick()
+    }
+
+    private fun autoOngoingPctDialog() {
+        val cur = P.autoOngoingPct(this)
+        val presets = listOf(50, 75, 100, 150, 200, 300)
+        showSheet { dlg, sheet ->
+            sheetHead(dlg, sheet, "Auto-enable Live Notification", "Currently triggers at $cur% data used")
+            for (chunk in presets.chunked(3)) {
+                val r = LinearLayout(this)
+                r.orientation = HORIZ
+                for (i in chunk.indices) {
+                    val v = chunk[i]
+                    val lp = LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                        if (i > 0) leftMargin = dp(6)
+                    }
+                    val sel = cur == v
+                    r.addView(pillAction("${v}%", sel, if (sel) pal.accent else pal.sub) {
+                        P.sp(this).edit().putInt("auto_ongoing_pct", v).putLong("auto_ongoing_sup_win", 0L).apply()
+                        dlg.dismiss()
+                        bgTick()
+                        show(4)
+                    }, lp)
+                }
+                sheet.add(r, 8)
+            }
+            val et = styledInput("Custom percent (e.g. 85, 250)", cur.toString(), InputType.TYPE_CLASS_NUMBER)
+            val errTv = tx("", 12f, pal.bad, true)
+            errTv.visibility = View.GONE
+            sheet.add(et, 12)
+            sheet.add(errTv, 4)
+            val btns = LinearLayout(this)
+            btns.orientation = HORIZ
+            btns.addView(btn("Cancel") { dlg.dismiss() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) })
+            btns.addView(btn("Save", true) {
+                val v = et.text.toString().trim().toIntOrNull()
+                if (v == null || v !in 10..1000) {
+                    errTv.text = "Enter a percentage between 10 and 1000."
+                    errTv.visibility = View.VISIBLE
+                } else {
+                    P.sp(this).edit().putInt("auto_ongoing_pct", v).putLong("auto_ongoing_sup_win", 0L).apply()
+                    dlg.dismiss()
+                    bgTick()
+                    show(4)
+                }
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) })
+            sheet.add(btns, 12)
+        }
+    }
+
+    private fun setSmartDetect(on: Boolean) {
+        if (on && !Eng.netMode(this)) {
+            confirmSheet(
+                "Usage access needed",
+                "Smart High Usage Detection needs Usage access to identify which app is pulling mobile data spikes.",
+                "Open Usage access"
+            ) { openUsage() }
+            show(4)
+            return
+        }
+        if (on && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 25)
+            return
+        }
+        P.sp(this).edit().putBoolean("smart_detect_on", on).apply()
+        SmartMonitorController.sync(this)
+        Eng.schedule(this)
+        show(4)
+    }
+
+    private fun testSmartAlert() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 25)
+            return
+        }
+        if (!Eng.canNotify(this)) {
+            toast("Android is blocking DataFlow notifications. Enable them in notification settings.")
+            return
+        }
+        val base = P.base(this).toLong()
+        val rate = 1_250L * base
+        val sampleAlert = SpikeAlert(
+            uid = 10142,
+            key = "pkg:com.google.android.youtube",
+            observedBps = rate,
+            baselineBps = 220L * base,
+            burstBytes = rate * 6L,
+            durationSec = 6
+        )
+        Eng.sendHighUsageAlert(
+            this,
+            sampleAlert,
+            appName = "YouTube",
+            pkgName = "com.google.android.youtube",
+            simIdx = P.simSlot(this),
+            isTest = true
+        )
+        toast("Test high-usage alert sent.")
     }
 
     private fun limitDialog() {
@@ -3008,6 +3287,19 @@ class MainActivity : Activity() {
         } else if (requestCode == 24) {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             P.sp(this).edit().putBoolean("ongoing", ok).apply()
+            LiveMonitorService.sync(this)
+            bgTick()
+            if (!onboarding) show(tab)
+        } else if (requestCode == 25) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            P.sp(this).edit().putBoolean("smart_detect_on", ok).apply()
+            if (!ok) toast("Notifications are needed to alert you on high data spikes.")
+            SmartMonitorController.sync(this)
+            Eng.schedule(this)
+            if (!onboarding) show(tab)
+        } else if (requestCode == 26) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            P.sp(this).edit().putBoolean("auto_ongoing_on", ok).apply()
             bgTick()
             if (!onboarding) show(tab)
         }
@@ -3132,10 +3424,15 @@ class MainActivity : Activity() {
         s.put("w2_sm", P.startMin2(this))
         s.put("w2_em", P.endMin2(this))
         s.put("ongoing", P.ongoingNotif(this))
+        s.put("auto_ongoing_on", P.autoOngoingOn(this))
+        s.put("auto_ongoing_pct", P.autoOngoingPct(this))
+        s.put("smart_detect_on", P.smartDetectOn(this))
+        s.put("smart_detect_sens", P.smartDetectSensitivity(this))
         s.put("sim_slot", P.simSlot(this))
+        s.put("app_period", P.appPeriod(this))
         s.put("app_sort", P.appSort(this))
         s.put("min_kb", P.appMinKb(this))
-        s.put("theme", sp.getInt("theme", 0))
+        s.put("theme", sp.getInt("theme", 1))
         s.put("base", P.base(this))
         s.put("notif", P.notif(this))
         s.put("thr", P.thresholds(this).joinToString(",") { "${it.pct}:${if (it.on) 1 else 0}" })
@@ -3222,7 +3519,12 @@ class MainActivity : Activity() {
                 .putInt("w2_sm", s.optInt("w2_sm", 0).coerceIn(0, 1439))
                 .putInt("w2_em", s.optInt("w2_em", 360).coerceIn(0, 1439))
                 .putBoolean("ongoing", s.optBoolean("ongoing", false))
+                .putBoolean("auto_ongoing_on", s.optBoolean("auto_ongoing_on", false))
+                .putInt("auto_ongoing_pct", s.optInt("auto_ongoing_pct", 100).coerceIn(10, 1000))
+                .putBoolean("smart_detect_on", s.optBoolean("smart_detect_on", false))
+                .putInt("smart_detect_sens", s.optInt("smart_detect_sens", 1).coerceIn(0, 2))
                 .putInt("sim_slot", s.optInt("sim_slot", 0).coerceIn(0, 2))
+                .putInt("app_period", s.optInt("app_period", 0).coerceIn(0, 4))
                 .putInt("app_sort", s.optInt("app_sort", 0).coerceIn(0, 3))
                 .putInt("min_kb", s.optInt("min_kb", 100).coerceIn(0, 1_048_576))
             ed.remove("app_ov")
@@ -3231,6 +3533,8 @@ class MainActivity : Activity() {
             P.saveThresholds(this, thr)
             Db.get(this).replaceAll(list)
             Eng.schedule(this)
+            LiveMonitorService.sync(this)
+            SmartMonitorController.sync(this)
             DataFlowWidgetHub.refreshAllWidgets(this)
             runOnUiThread {
                 toast("Backup restored.")

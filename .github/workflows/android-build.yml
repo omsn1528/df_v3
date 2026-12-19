@@ -75,10 +75,50 @@ jobs:
         if: steps.signing_check.outputs.ready == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/dataflow-upload.jks"
-          test -s "${{ runner.temp }}/dataflow-upload.jks"
-          echo "KEYSTORE_PATH=${{ runner.temp }}/dataflow-upload.jks" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import base64, os, re, sys
+
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          # Strip BOM and optional PEM/certutil headers/footers
+          lines = [
+              ln.strip()
+              for ln in raw.replace("\ufeff", "").splitlines()
+              if ln.strip() and not ln.strip().startswith("-----")
+          ]
+          cleaned = re.sub(r"\s+", "", "".join(lines))
+          if not cleaned:
+              print("::error::KEYSTORE_BASE64 is empty after stripping headers/whitespace.", file=sys.stderr)
+              sys.exit(1)
+
+          # Support standard or URL-safe base64 and fix missing '=' padding if truncated
+          cleaned = cleaned.replace("-", "+").replace("_", "/")
+          rem = len(cleaned) % 4
+          if rem == 2:
+              cleaned += "=="
+          elif rem == 3:
+              cleaned += "="
+          elif rem == 1:
+              print("::error::KEYSTORE_BASE64 length is corrupted. Re-encode dataflow-upload.jks cleanly.", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception:
+              print("::error::KEYSTORE_BASE64 contains non-Base64 characters (possible UTF-16 file encoding or copied text).", file=sys.stderr)
+              sys.exit(1)
+
+          out_path = os.path.join(os.environ["RUNNER_TEMP"], "dataflow-upload.jks")
+          with open(out_path, "wb") as f:
+              f.write(data)
+          print(f"Decoded keystore bytes: {len(data)}")
+          PY
+          KEYSTORE_TMP="${{ runner.temp }}/dataflow-upload.jks"
+          test -s "$KEYSTORE_TMP"
+          keytool -list -keystore "$KEYSTORE_TMP" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null
+          echo "KEYSTORE_PATH=$KEYSTORE_TMP" >> "$GITHUB_ENV"
 
       - name: Build Signed Release APK and AAB
         if: steps.signing_check.outputs.ready == 'true'
@@ -99,9 +139,10 @@ jobs:
           AAB_FILE="app/build/outputs/bundle/release/app-release.aab"
           test -f "$APK_FILE"
           test -f "$AAB_FILE"
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_FILE"
-          jarsigner -verify -verbose -certs "$AAB_FILE" | tail -n 15
+          jarsigner -verify "$AAB_FILE"
 
       - name: Package Signed Artifacts and Generate SHA-256 Checksums
         if: steps.signing_check.outputs.ready == 'true'

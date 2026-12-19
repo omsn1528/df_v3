@@ -33,7 +33,7 @@ class WidgetConfigActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val sp = P.sp(this)
-        val th = sp.getInt("theme", 0)
+        val th = sp.getInt("theme", 1)
         val dark = th == 2 || (th == 0 &&
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         setTheme(if (dark) R.style.Theme_DataFlow_Dark else R.style.Theme_DataFlow_Light)

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_bg">#0A6EE8</color>
+    <color name="notif_text_primary">#0F172A</color>
+    <color name="notif_text_sub">#475569</color>
 </resources>

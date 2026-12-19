@@ -12,6 +12,7 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.net.ConnectivityManager
 import android.net.TrafficStats
 import android.os.Build
@@ -20,6 +21,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import android.widget.RemoteViews
+import java.time.ZoneId
+import kotlin.math.abs
 
 class AppUse(val uid: Int, val rx: Long, val tx: Long, val fg: Long, val bg: Long) {
     val total: Long get() = rx + tx
@@ -51,8 +55,10 @@ object Eng {
     const val F_CUT = 16
 
     private const val TOLERANCE_MS = 120_000L
-    private const val ONGOING_ID = 998
-    const val ACTION_REFRESH_NOTIF = "app.viday.ACTION_REFRESH_NOTIF"
+    const val ONGOING_ID = 998
+    const val HIGH_USAGE_CHANNEL = "high_usage"
+    const val ACTION_SMART_OK = "app.viday.ACTION_SMART_OK"
+    const val ACTION_STOP_APP_DATA = "app.viday.ACTION_STOP_APP_DATA"
 
     // ---------- permissions / mode ----------
 
@@ -210,6 +216,58 @@ object Eng {
         return slots.indices.map { i -> HourUse(slots[i].s, slots[i].e, totals[i].toLong().coerceAtLeast(0L)) }
     }
 
+    /** Daily breakdown for a specific UID across multi-day ranges [w.s, w.e) (e.g. This month / Previous month). */
+    @Suppress("DEPRECATION")
+    fun netQueryUidDaily(
+        c: Context,
+        uid: Int,
+        w: Win,
+        netType: Int = ConnectivityManager.TYPE_MOBILE
+    ): List<HourUse> {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val slots = Cycle.daysInRange(w).map { d ->
+            val ds = d.atStartOfDay(zone).toInstant().toEpochMilli()
+            val de = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            Win(maxOf(w.s, ds), minOf(w.e, de))
+        }.filter { it.e > it.s }
+        if (slots.isEmpty()) return emptyList()
+        val totals = DoubleArray(slots.size)
+        val qEnd = minOf(w.e, now)
+        if (qEnd > w.s && netMode(c)) {
+            try {
+                val subId = if (netType == ConnectivityManager.TYPE_MOBILE) resolvedSubscriberId(c).first else null
+                val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+                val st = m.queryDetailsForUid(netType, subId, w.s, qEnd, uid)
+                val b = NetworkStats.Bucket()
+                while (st.hasNextBucket()) {
+                    st.getNextBucket(b)
+                    val bt = (b.rxBytes + b.txBytes).toDouble()
+                    if (bt <= 0.0) continue
+                    val bs = b.startTimeStamp
+                    val be = b.endTimeStamp
+                    if (be <= bs) {
+                        for (i in slots.indices) {
+                            if (bs >= slots[i].s && bs < slots[i].e) {
+                                totals[i] += bt
+                                break
+                            }
+                        }
+                    } else {
+                        val bDur = (be - bs).toDouble()
+                        for (i in slots.indices) {
+                            val ov = minOf(be, slots[i].e) - maxOf(bs, slots[i].s)
+                            if (ov > 0L) totals[i] += bt * (ov.toDouble() / bDur)
+                        }
+                    }
+                }
+                st.close()
+            } catch (_: Exception) {
+            }
+        }
+        return slots.indices.map { i -> HourUse(slots[i].s, slots[i].e, totals[i].toLong().coerceAtLeast(0L)) }
+    }
+
     // ---------- counter snapshots (fallback) ----------
 
     private fun bootCount(c: Context): Int =
@@ -313,6 +371,48 @@ object Eng {
         )
     }
 
+    /** Queries App Usage across period tabs: 0=Today, 1=Yesterday, 2=Day before yesterday, 3=This month, 4=Previous month. */
+    fun usageForAppPeriod(c: Context, period: Int, netType: Int): Usage? {
+        val now = System.currentTimeMillis()
+        val net = netMode(c)
+        if (period == 0) {
+            if (netType == ConnectivityManager.TYPE_MOBILE) return live(c)
+            val cw = Cycle.containing(c, now) ?: return null
+            if (!net) return Usage(cw, 0L, 0L, 1, 0, 0L, emptyList(), false, now)
+            val wr = netQuery(c, cw.s, now, ConnectivityManager.TYPE_WIFI) ?: return null
+            return Usage(cw, wr.rx, wr.tx, 0, 0, 0L, wr.apps, true, now)
+        }
+        val wins = when (period) {
+            1, 2 -> Cycle.appDayWindows(c, period, now)
+            3 -> listOf(Cycle.monthRange(c, now))
+            else -> listOf(Cycle.previousMonthRange(c, now))
+        }
+        if (wins.isEmpty()) return null
+        val bound = Win(wins.minOf { it.s }, wins.maxOf { it.e })
+        if (!net) return Usage(bound, 0L, 0L, 1, 0, 0L, emptyList(), false, now)
+        val mergedApps = HashMap<Int, LongArray>()
+        var sumRx = 0L
+        var sumTx = 0L
+        var anyOk = false
+        for (sw in wins) {
+            val qEnd = minOf(sw.e, now)
+            if (qEnd <= sw.s) continue
+            val r = netQuery(c, sw.s, qEnd, netType) ?: continue
+            anyOk = true
+            sumRx += r.rx
+            sumTx += r.tx
+            for (au in r.apps) {
+                val arr = mergedApps.getOrPut(au.uid) { LongArray(4) }
+                arr[0] += au.rx
+                arr[1] += au.tx
+                arr[2] += au.fg
+                arr[3] += au.bg
+            }
+        }
+        val appList = mergedApps.entries.map { (uid, a) -> AppUse(uid, a[0], a[1], a[2], a[3]) }
+        return Usage(bound, sumRx, sumTx, 0, 0, 0L, appList, anyOk, now)
+    }
+
     fun liveForWidget(c: Context, simOverride: Int = -1, cycleOverride: Int = -1): Usage {
         if (simOverride == -1 && cycleOverride == -1) return live(c)
         val now = System.currentTimeMillis()
@@ -379,6 +479,13 @@ object Eng {
             val u = live(c)
             checkAlerts(c, u)
             updateOngoingNotification(c, u)
+            val wantLive = P.isOngoingActive(c, u.at) && canNotify(c)
+            if (wantLive && !LiveMonitorService.isRunning) {
+                LiveMonitorService.sync(c)
+            } else if (!wantLive && LiveMonitorService.isRunning) {
+                LiveMonitorService.sync(c)
+            }
+            SmartMonitorController.sync(c)
             DataFlowWidgetHub.refreshAllWidgets(c, u)
         } catch (_: Exception) {
             // Never crash a background receiver.
@@ -397,14 +504,19 @@ object Eng {
         val sp = P.sp(c)
         val now = System.currentTimeMillis()
         val w = Cycle.containing(c, now)
-        val alertsOn = (P.notif(c) && P.thresholds(c).any { it.on }) || P.ongoingNotif(c)
+        val alertsOn = (P.notif(c) && P.thresholds(c).any { it.on }) ||
+            P.isOngoingActive(c, now) ||
+            P.autoOngoingOn(c) ||
+            P.smartDetectOn(c)
         var at = (w?.e ?: Cycle.nextStart(c, now)) + 1000L
         var boundary = true
         if (w != null && alertsOn) {
             val pct = if (sp.getLong("c_w", 0L) == w.s) sp.getInt("c_pct", -1) else -1
-            val next = P.thresholds(c).filter { it.on && it.pct > pct }.minByOrNull { it.pct }
-            val near = next != null && pct >= 0 && next.pct - pct <= 10
-            val minutes = if (P.mode(c) == 1) (if (near) 30L else 60L) else (if (near) 5L else 15L)
+            val nextThr = P.thresholds(c).filter { it.on && it.pct > pct }.minByOrNull { it.pct }?.pct
+            val autoTarget = if (P.autoOngoingOn(c) && !P.isOngoingActive(c, now) && P.autoOngoingPct(c) > pct) P.autoOngoingPct(c) else null
+            val next = listOfNotNull(nextThr, autoTarget).minOrNull()
+            val near = next != null && pct >= 0 && next - pct <= 10
+            val minutes = if (P.mode(c) == 1) (if (near) 20L else 45L) else (if (near || P.smartDetectOn(c)) 5L else 15L)
             val step = minutes * 60_000L
             if (now + step < at) { at = now + step; boundary = false }
         }
@@ -429,10 +541,26 @@ object Eng {
         nm.createNotificationChannel(ch)
 
         val liveCh = NotificationChannel("ongoing", "Live data status", NotificationManager.IMPORTANCE_LOW)
-        liveCh.description = "Ongoing meter showing remaining data for the active window."
+        liveCh.description = "Ongoing meter showing data used and progress bar."
         liveCh.setShowBadge(false)
         liveCh.setSound(null, null)
         nm.createNotificationChannel(liveCh)
+
+        val highCh = NotificationChannel(
+            HIGH_USAGE_CHANNEL,
+            "Smart high data usage alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        )
+        highCh.description = "Heads-up alerts when an app uses unusually high mobile data."
+        highCh.setShowBadge(true)
+        highCh.enableVibration(true)
+        highCh.vibrationPattern = longArrayOf(0L, 120L, 80L, 180L)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        highCh.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audioAttrs)
+        nm.createNotificationChannel(highCh)
     }
 
     fun canNotify(c: Context): Boolean {
@@ -443,91 +571,166 @@ object Eng {
         return nm.areNotificationsEnabled()
     }
 
-    private fun notifTimeLabel(ms: Long): String =
-        java.time.Instant.ofEpochMilli(ms)
-            .atZone(java.time.ZoneId.systemDefault())
-            .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
+    fun ongoingDisplaySignature(c: Context, u: Usage): String {
+        val w = u.win
+        if (w == null) return "paused"
+        val lim = P.effectiveLimitBytes(c, w.s).coerceAtLeast(1L)
+        val pct = DataMath.percentUsed(u.total, lim)
+        val barStep = ((u.total.toDouble() / lim.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+        return "${w.s}|${fmt(c, u.total)}|${fmt(c, lim)}|$pct|$barStep"
+    }
 
-    fun updateOngoingNotification(c: Context, u: Usage? = null) {
-        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!P.ongoingNotif(c) || !canNotify(c)) {
-            nm.cancel(ONGOING_ID)
-            return
-        }
+    fun buildOngoingNotification(c: Context, u: Usage? = null): android.app.Notification {
         ensureChannel(c)
         val cur = u ?: live(c)
         val w = cur.win
         val pi = PendingIntent.getActivity(
             c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val refreshIntent = Intent(c, AlarmReceiver::class.java).apply { action = ACTION_REFRESH_NOTIF }
-        val refreshPi = PendingIntent.getBroadcast(
-            c, 3, refreshIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
 
-        val modeTxt = if (P.mode(c) == 1) "Monthly" else "Daily"
-        val simIdx = P.simSlot(c)
-        val subTxt = if (simIdx > 0) "$modeTxt · SIM $simIdx" else modeTxt
-
-        val title: String
-        val body: String
-        val big: String
-        val progPct: Int
+        val rv = RemoteViews(c.packageName, R.layout.notif_live_usage)
         val accentCol: Int
-
         if (w == null) {
-            val nextResume = notifTimeLabel(Cycle.nextStart(c, cur.at))
-            title = "Outside active hours"
-            body = "Resumes at $nextResume"
-            big = "Tracking is paused right now and will resume automatically at $nextResume."
-            progPct = 0
+            rv.setTextViewText(R.id.live_used_tv, "Outside active hours")
+            rv.setTextViewText(R.id.live_pct_tv, "Paused")
+            rv.setProgressBar(R.id.live_prog, 1000, 0, false)
             accentCol = 0xFF64748B.toInt()
         } else {
-            val lim = P.effectiveLimitBytes(c, w.s)
+            val lim = P.effectiveLimitBytes(c, w.s).coerceAtLeast(1L)
             val pct = DataMath.percentUsed(cur.total, lim)
-            progPct = pct.coerceIn(0, 100)
+            P.evaluateAutoOngoing(c, w, pct)
+            val barProg = ((cur.total.toDouble() / lim.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+            rv.setTextViewText(R.id.live_used_tv, "${fmt(c, cur.total)} / ${fmt(c, lim)} used")
+            rv.setTextViewText(R.id.live_pct_tv, "$pct%")
+            rv.setProgressBar(R.id.live_prog, 1000, barProg, false)
             accentCol = when {
-                cur.total > lim -> 0xFFD02F2F.toInt()
-                pct >= 75 -> 0xFFC47A00.toInt()
-                else -> 0xFF0A84E6.toInt()
+                pct >= 90 -> 0xFFDC2626.toInt()
+                pct >= 65 -> 0xFFEAB308.toInt()
+                else -> 0xFF16A34A.toInt()
             }
-            val remStr = if (cur.total > lim) "${fmt(c, cur.total - lim)} over limit" else "${fmt(c, lim - cur.total)} left"
-            val endsAt = notifTimeLabel(w.e)
-            title = "$remStr · $pct%"
-            body = "${fmt(c, cur.total)} of ${fmt(c, lim)} used"
-            big = "${fmt(c, cur.total)} of ${fmt(c, lim)} used ($pct%)\n↓ ${fmt(c, cur.rx)}  ·  ↑ ${fmt(c, cur.tx)}\nWindow resets at $endsAt"
         }
-
-        val refreshAction = android.app.Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat),
-            "Refresh",
-            refreshPi
-        ).build()
 
         val b = android.app.Notification.Builder(c, "ongoing")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(accentCol)
-            .setSubText(subTxt)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(big))
+            .setStyle(android.app.Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(rv)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(true)
-            .setWhen(cur.at)
-            .addAction(refreshAction)
+            .setShowWhen(false)
             .setContentIntent(pi)
-        if (w != null) b.setProgress(100, progPct, false)
-        nm.notify(ONGOING_ID, b.build())
+        if (Build.VERSION.SDK_INT >= 31) {
+            b.setForegroundServiceBehavior(android.app.Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return b.build()
+    }
+
+    fun updateOngoingNotification(c: Context, u: Usage? = null) {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val cur = u ?: live(c)
+        if (cur.win != null && cur.ok) {
+            val lim = P.effectiveLimitBytes(c, cur.win.s)
+            val pct = DataMath.percentUsed(cur.total, lim)
+            P.evaluateAutoOngoing(c, cur.win, pct)
+        }
+        if (!P.isOngoingActive(c, cur.at) || !canNotify(c)) {
+            nm.cancel(ONGOING_ID)
+            return
+        }
+        nm.notify(ONGOING_ID, buildOngoingNotification(c, cur))
+    }
+
+    fun sendHighUsageAlert(
+        c: Context,
+        alert: SpikeAlert,
+        appName: String,
+        pkgName: String?,
+        simIdx: Int,
+        isTest: Boolean = false
+    ) {
+        if (!canNotify(c)) return
+        ensureChannel(c)
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notifId = if (isTest) 1997 else 2000 + (abs(alert.uid) % 500)
+
+        val openIntent = Intent(c, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPi = PendingIntent.getActivity(
+            c, notifId, openIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val okIntent = Intent(c, SmartDetectReceiver::class.java).apply {
+            action = ACTION_SMART_OK
+            putExtra("nonce", P.internalNonce(c))
+            putExtra("key", alert.key)
+            putExtra("rate", alert.observedBps)
+            putExtra("dur", alert.durationSec)
+            putExtra("notif_id", notifId)
+        }
+        val okPi = PendingIntent.getBroadcast(
+            c, notifId * 2, okIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val stopIntent = Intent(c, MainActivity::class.java).apply {
+            action = ACTION_STOP_APP_DATA
+            putExtra("pkg", pkgName ?: "")
+            putExtra("uid", alert.uid)
+            putExtra("notif_id", notifId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val stopPi = PendingIntent.getActivity(
+            c, notifId * 2 + 1, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val simNote = if (simIdx > 0) "Mobile · SIM $simIdx" else "Mobile data"
+        val sub = if (isTest) "$simNote · Test" else simNote
+        val title = "High data usage detected by $appName"
+        val line = "${fmt(c, alert.observedBps)}/s · ${fmt(c, alert.burstBytes)} in ${alert.durationSec}s"
+        val big = "$appName used ${fmt(c, alert.burstBytes)} on mobile data in ${alert.durationSec}s (~${fmt(c, alert.observedBps)}/s, usual ~${fmt(c, alert.baselineBps)}/s)."
+
+        val okAction = android.app.Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat),
+            "OK",
+            okPi
+        ).build()
+
+        val stopAction = android.app.Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat),
+            "Stop App Data",
+            stopPi
+        ).build()
+
+        val n = android.app.Notification.Builder(c, HIGH_USAGE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setColor(0xFFD02F2F.toInt())
+            .setSubText(sub)
+            .setContentTitle(title)
+            .setContentText(line)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(big))
+            .setCategory(android.app.Notification.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
+            .addAction(okAction)
+            .addAction(stopAction)
+            .setContentIntent(contentPi)
+            .build()
+        nm.notify(notifId, n)
     }
 
     @Synchronized
     fun checkAlerts(c: Context, u: Usage) {
-        val w = u.win ?: return
+        val w = u.win
+        if (w == null) {
+            P.evaluateAutoOngoing(c, null, 0)
+            return
+        }
         if (!u.ok) return
         val sp = P.sp(c)
         val lim = P.effectiveLimitBytes(c, w.s)
         val pct = (u.total * 100 / lim).toInt()
+        P.evaluateAutoOngoing(c, w, pct)
         sp.edit().putInt("c_pct", pct).putLong("c_w", w.s).apply()
         if (!sp.getBoolean("notif", false)) return
         if (!canNotify(c)) return

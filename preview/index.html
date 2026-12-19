@@ -1,0 +1,3206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataFlow 2.1 — Android Studio Project &amp; Interactive Preview</title>
+  <meta name="description" content="DataFlow 2.1 offline Android mobile data monitor — download the Android Studio project ZIP, Debug APK, or explore the interactive app preview." />
+  <style>
+    :root {
+      --shell-bg: #eef2f7;
+      --shell-panel: #ffffff;
+      --shell-border: #dce3ee;
+      --shell-text: #0f172a;
+      --shell-sub: #53647a;
+      --shell-accent: #0a84e6;
+      --shell-accent-hover: #076fc4;
+      --shell-tint: #e6f2fd;
+      --shell-good: #0e8f63;
+      --shell-good-bg: #e7f7f0;
+      --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(15, 23, 42, 0.06);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--shell-bg);
+      color: var(--shell-text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .workspace {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+      display: grid;
+      grid-template-columns: minmax(320px, 470px) minmax(340px, 410px);
+      gap: 36px;
+      align-items: start;
+      justify-content: center;
+    }
+
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        padding: 16px 14px 32px;
+        gap: 24px;
+      }
+      .device-column {
+        order: -1;
+        display: flex;
+        justify-content: center;
+      }
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0a6ee8 0%, #0891b2 52%, #10b981 100%);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(10, 110, 232, 0.26);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 24px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 13.5px;
+      color: var(--shell-sub);
+    }
+
+    .panel {
+      background: var(--shell-panel);
+      border: 1px solid var(--shell-border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--shell-tint);
+      color: var(--shell-accent);
+    }
+
+    .tag.good {
+      background: var(--shell-good-bg);
+      color: var(--shell-good);
+    }
+
+    .dl-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .dl-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: 13px;
+      text-decoration: none;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+    }
+
+    .dl-btn:active {
+      transform: scale(0.99);
+    }
+
+    .dl-btn.primary {
+      background: var(--shell-accent);
+      color: #fff;
+      border: 1px solid transparent;
+    }
+
+    .dl-btn.primary:hover {
+      background: var(--shell-accent-hover);
+    }
+
+    .dl-btn.secondary {
+      background: #f8fafc;
+      color: var(--shell-text);
+      border: 1px solid var(--shell-border);
+    }
+
+    .dl-btn.secondary:hover {
+      background: #f1f5f9;
+      border-color: #c7d3e3;
+    }
+
+    .dl-btn-main {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .dl-btn-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: block;
+    }
+
+    .dl-btn-meta {
+      font-size: 12px;
+      opacity: 0.85;
+      display: block;
+    }
+
+    .dl-size {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0.92;
+    }
+
+    .steps {
+      margin: 14px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--shell-sub);
+    }
+
+    .steps li {
+      margin-bottom: 5px;
+    }
+
+    .steps code {
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .feature-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 9px;
+      font-size: 13px;
+      color: var(--shell-sub);
+    }
+
+    .feature-list li {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+    }
+
+    .feature-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--shell-accent);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    .feature-list strong {
+      color: var(--shell-text);
+    }
+
+    /* ================= PHONE PREVIEW FRAME ================= */
+    .phone-frame {
+      width: 390px;
+      max-width: 100%;
+      height: 790px;
+      max-height: calc(100vh - 48px);
+      min-height: 620px;
+      border-radius: 36px;
+      padding: 10px;
+      background: #1a2233;
+      box-shadow: var(--shadow-lg);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-screen {
+      --df-bg: #f3f6fa;
+      --df-card: #ffffff;
+      --df-text: #0f172a;
+      --df-sub: #5b6b80;
+      --df-line: #e3e9f0;
+      --df-accent: #0a84e6;
+      --df-tint: #e6f2fd;
+      --df-good: #0e8f63;
+      --df-warn: #a86400;
+      --df-bad: #d02f2f;
+
+      flex: 1;
+      border-radius: 28px;
+      background: var(--df-bg);
+      color: var(--df-text);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .phone-screen.dark {
+      --df-bg: #0b1220;
+      --df-card: #141e33;
+      --df-text: #e8eef8;
+      --df-sub: #9aa8bf;
+      --df-line: #24324d;
+      --df-accent: #3db2ff;
+      --df-tint: #1b2b47;
+      --df-good: #2fd6a0;
+      --df-warn: #ffb84d;
+      --df-bad: #ff6b6b;
+    }
+
+    .status-bar {
+      height: 28px;
+      padding: 6px 20px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--df-sub);
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .app-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--df-line) transparent;
+    }
+
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .app-h1 {
+      font-size: 21px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+
+    .app-sub {
+      font-size: 12.5px;
+      color: var(--df-sub);
+      margin-top: 2px;
+    }
+
+    .df-card {
+      background: var(--df-card);
+      border-radius: 16px;
+      padding: 15px;
+      margin-bottom: 12px;
+      border: 1px solid var(--df-line);
+    }
+
+    .df-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ring-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 0 4px;
+    }
+
+    .ring-box {
+      position: relative;
+      width: 176px;
+      height: 176px;
+      display: grid;
+      place-items: center;
+    }
+
+    .ring-center {
+      position: absolute;
+      text-align: center;
+      padding: 0 14px;
+    }
+
+    .ring-val {
+      font-size: 23px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .ring-of {
+      font-size: 12px;
+      color: var(--df-sub);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .ring-meta {
+      width: 100%;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--df-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .btn-df {
+      border: none;
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.12s ease, transform 0.1s ease;
+    }
+
+    .btn-df:active {
+      transform: scale(0.98);
+    }
+
+    .btn-df.accent {
+      background: var(--df-accent);
+      color: #fff;
+    }
+
+    .btn-df.tint {
+      background: var(--df-tint);
+      color: var(--df-accent);
+    }
+
+    .btn-df.danger {
+      background: rgba(208, 47, 47, 0.12);
+      color: var(--df-bad);
+    }
+
+    .btn-df.subtle {
+      background: var(--df-bg);
+      color: var(--df-text);
+      border: 1px solid var(--df-line);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card {
+      background: var(--df-card);
+      border: 1px solid var(--df-line);
+      border-radius: 15px;
+      padding: 12px 13px;
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--df-sub);
+      font-weight: 600;
+    }
+
+    .stat-value {
+      font-size: 17px;
+      font-weight: 750;
+      margin: 4px 0 2px;
+    }
+
+    .stat-sub {
+      font-size: 11px;
+      color: var(--df-sub);
+    }
+
+    /* Bottom nav */
+    .bottom-nav {
+      height: 62px;
+      background: var(--df-card);
+      border-top: 1px solid var(--df-line);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 4px 4px 6px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--df-sub);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 12px;
+      padding: 4px 2px;
+    }
+
+    .nav-btn.active {
+      color: var(--df-accent);
+    }
+
+    /* App rows */
+    .app-row {
+      background: var(--df-card);
+      border: 1px solid var(--df-line);
+      border-radius: 14px;
+      padding: 12px 13px;
+      margin-bottom: 9px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .app-row:hover {
+      border-color: var(--df-accent);
+    }
+
+    .app-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .app-name {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .app-name-txt {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge-mini {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--df-tint);
+      color: var(--df-accent);
+      flex-shrink: 0;
+    }
+
+    .badge-mini.warn {
+      background: rgba(168, 100, 0, 0.14);
+      color: var(--df-warn);
+    }
+
+    .app-total {
+      font-size: 13.5px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    .prog-track {
+      height: 6px;
+      border-radius: 99px;
+      background: var(--df-line);
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+
+    .prog-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--df-accent);
+    }
+
+    .app-sub-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--df-sub);
+    }
+
+    /* Interactive Bar Chart */
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      height: 132px;
+      padding: 10px 2px 4px;
+      border-bottom: 1px solid var(--df-line);
+    }
+
+    .bar-chart.dense {
+      gap: 2px;
+    }
+
+    .bar-col {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      cursor: pointer;
+      min-width: 0;
+      position: relative;
+      user-select: none;
+    }
+
+    .bar-fill {
+      width: 100%;
+      max-width: 24px;
+      min-height: 4px;
+      border-radius: 5px 5px 2px 2px;
+      transition: opacity 0.15s ease, transform 0.12s ease, outline 0.12s ease;
+    }
+
+    .bar-col:hover .bar-fill {
+      transform: translateY(-1px);
+    }
+
+    .bar-col.dimmed .bar-fill {
+      opacity: 0.34;
+    }
+
+    .bar-col.selected .bar-fill {
+      outline: 2px solid var(--df-text);
+      outline-offset: 1px;
+    }
+
+    .bar-lbl {
+      font-size: 9.5px;
+      color: var(--df-sub);
+      margin-top: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .bar-col.selected .bar-lbl {
+      color: var(--df-text);
+      font-weight: 700;
+    }
+
+    .detail-box {
+      margin-top: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--df-bg);
+      border: 1px solid var(--df-line);
+      font-size: 12px;
+    }
+
+    .detail-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .detail-kv span {
+      display: block;
+      font-size: 10.5px;
+      color: var(--df-sub);
+    }
+
+    .detail-kv strong {
+      font-size: 12px;
+    }
+
+    /* Form controls inside phone */
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--df-line);
+      font-size: 13px;
+    }
+
+    .field-row:last-child {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    .df-input, .df-select {
+      background: var(--df-bg);
+      color: var(--df-text);
+      border: 1px solid var(--df-line);
+      border-radius: 9px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .df-input:focus, .df-select:focus {
+      border-color: var(--df-accent);
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--df-bg);
+      border: 1px solid var(--df-line);
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--df-sub);
+      padding: 5px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seg button.active {
+      background: var(--df-card);
+      color: var(--df-accent);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .toggle {
+      width: 40px;
+      height: 22px;
+      border-radius: 99px;
+      background: var(--df-line);
+      position: relative;
+      cursor: pointer;
+      border: none;
+      transition: background 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .toggle.on {
+      background: var(--df-accent);
+    }
+
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.15s ease;
+    }
+
+    .toggle.on::after {
+      transform: translateX(18px);
+    }
+
+    /* In-phone modal / bottom sheet */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 13, 24, 0.56);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 30;
+      padding: 12px;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-height: 86%;
+      overflow-y: auto;
+      background: var(--df-card);
+      color: var(--df-text);
+      border-radius: 20px;
+      padding: 16px;
+      border: 1px solid var(--df-line);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .modal-close {
+      border: none;
+      background: var(--df-bg);
+      color: var(--df-sub);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .err-text {
+      color: var(--df-bad);
+      font-size: 11.5px;
+      font-weight: 600;
+      margin-top: 5px;
+    }
+
+    .toast-bar {
+      position: absolute;
+      bottom: 72px;
+      left: 16px;
+      right: 16px;
+      background: #0f172a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 9px 13px;
+      border-radius: 12px;
+      text-align: center;
+      z-index: 40;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+    }
+
+    .search-box {
+      width: 100%;
+      margin-bottom: 10px;
+    }
+
+    .hidden-accordion {
+      background: var(--df-card);
+      border: 1px solid var(--df-line);
+      border-radius: 14px;
+      padding: 12px 13px;
+      margin-top: 10px;
+    }
+
+    .hr-list {
+      margin-top: 8px;
+      display: grid;
+      gap: 5px;
+      max-height: 124px;
+      overflow-y: auto;
+    }
+
+    .hr-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--df-bg);
+    }
+
+    .onboard-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 6px 2px 14px;
+    }
+    .ob-opt-card {
+      text-align: left;
+      width: 100%;
+      background: var(--df-card);
+      border: 1.5px solid var(--df-line);
+      border-radius: 14px;
+      padding: 12px 13px;
+      cursor: pointer;
+      color: var(--df-text);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .ob-opt-card.selected {
+      background: var(--df-tint);
+      border-color: var(--df-accent);
+    }
+    .ob-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ob-preset {
+      background: var(--df-card);
+      border: 1.5px solid var(--df-line);
+      border-radius: 13px;
+      padding: 12px 8px;
+      text-align: center;
+      font-size: 14.5px;
+      font-weight: 750;
+      color: var(--df-text);
+      cursor: pointer;
+    }
+    .ob-preset.selected {
+      background: var(--df-tint);
+      border-color: var(--df-accent);
+      color: var(--df-accent);
+    }
+    /* Home-screen Widget Preview Showcase */
+    .widget-stack {
+      display: grid;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      background: radial-gradient(circle at 20% 20%, #1c2842 0%, #0d121d 100%);
+    }
+    .widget-stack.wallpaper-light {
+      background: linear-gradient(145deg, #dce8f8 0%, #eff4fb 100%);
+    }
+    .w-surface {
+      border-radius: 20px;
+      padding: 13px 14px;
+      border: 1px solid #262c38;
+      background: #111318;
+      color: #f3f5f8;
+      font-family: inherit;
+    }
+    .w-surface.light {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #e2e8f0;
+    }
+    .w-surface.trans-dark {
+      background: rgba(17, 19, 24, 0.72);
+      backdrop-filter: blur(12px);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: #f3f5f8;
+    }
+    .w-pill {
+      background: #1b1f29;
+      border-radius: 10px;
+      padding: 6px 8px;
+    }
+    .w-surface.light .w-pill {
+      background: #f1f5f9;
+    }
+    .w-surface.trans-dark .w-pill {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .w-muted {
+      color: #9aa3b2;
+    }
+    .w-surface.light .w-muted {
+      color: #64748b;
+    }
+    .w-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+    .w-chip {
+      border: 1px solid var(--shell-border);
+      background: #f8fafc;
+      color: var(--shell-text);
+      border-radius: 9px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .w-chip.active {
+      background: var(--shell-tint);
+      border-color: var(--shell-accent);
+      color: var(--shell-accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="workspace">
+    <!-- Left Column: Project Info & Downloads -->
+    <div>
+      <div class="brand-row">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 108 108" fill="none">
+            <path d="M40 66V33M29 44L40 32L51 44" stroke="rgba(255,255,255,0.88)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M68 42V75M57 64L68 76L79 64" stroke="#FFFFFF" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">DataFlow 2.1</h1>
+          <p class="brand-sub">Offline Android Mobile Data Monitor · <code>app.viday</code></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>Download Android Build &amp; Project</span>
+          <span class="tag good">Gradle Ready</span>
+        </div>
+
+        <div class="dl-grid">
+          <button type="button" class="dl-btn primary" id="dlApkZipBtn">
+            <span class="dl-btn-main">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                <line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+              <span style="text-align:left">
+                <span class="dl-btn-title">Method 1: Download Debug APK as ZIP (Recommended)</span>
+                <span class="dl-btn-meta">Saves DataFlow-debug-apk.zip — unzip to get verified DataFlow-debug.apk</span>
+              </span>
+            </span>
+            <span class="dl-size" id="apk-zip-size">...</span>
+          </button>
+
+          <button type="button" class="dl-btn secondary" id="dlApkBtn">
+            <span class="dl-btn-main">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span style="text-align:left">
+                <span class="dl-btn-title">Method 2: Download Verified APK Directly</span>
+                <span class="dl-btn-meta">DataFlow-debug.apk via verified JSON bundle · minSdk 26 / targetSdk 36</span>
+              </span>
+            </span>
+            <span class="dl-size" id="apk-size">...</span>
+          </button>
+
+          <a class="dl-btn secondary" href="/download/app-debug.apk" target="_blank" rel="noopener noreferrer">
+            <span class="dl-btn-main">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+              <span style="text-align:left">
+                <span class="dl-btn-title">Method 3: Open Direct APK Link in New Tab</span>
+                <span class="dl-btn-meta">Bypasses iframe restrictions via top-level browser tab</span>
+              </span>
+            </span>
+            <span class="dl-size">New Tab ↗</span>
+          </a>
+
+          <button type="button" class="dl-btn secondary" id="dlZipBtn">
+            <span class="dl-btn-main">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 18 22 12 16 6" />
+                <polyline points="8 6 2 12 8 18" />
+              </svg>
+              <span style="text-align:left">
+                <span class="dl-btn-title">Android Studio Project (ZIP)</span>
+                <span class="dl-btn-meta">Clean Kotlin source, Gradle 9.3.1 / AGP 9.1.1, wrapper included</span>
+              </span>
+            </span>
+            <span class="dl-size" id="zip-size">...</span>
+          </button>
+        </div>
+
+        <div id="dlStatus" style="display:none;margin-top:10px;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:600;word-break:break-word;"></div>
+
+        <ol class="steps">
+          <li>Unzip <code>DataFlow-AndroidStudio.zip</code> to get the <code>DataFlow/</code> project folder.</li>
+          <li>Open <code>DataFlow/</code> in Android Studio (JDK 21, SDK 36) and let Gradle sync.</li>
+          <li>Click <strong>Build → Build App Bundle(s) / APK(s) → Build APK(s)</strong> or run <code>./gradlew assembleDebug</code>.</li>
+        </ol>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>Home Screen Widgets (Nothing / Pixel Style)</span>
+          <span class="tag">3 Native Widgets</span>
+        </div>
+        <div class="w-controls" id="widgetControls"></div>
+        <div id="widgetShowcase"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>Implemented Capabilities</span>
+          <span class="tag">Kotlin + Web Preview</span>
+        </div>
+        <ul class="feature-list">
+          <li>
+            <span class="feature-dot"></span>
+            <span><strong>First-Time Setup Wizard:</strong> Interactive 4-step startup onboarding for Daily vs. Monthly mode, tailored limits (<code>500 MB</code>–<code>5 GB</code> / <code>10</code>–<code>100 GB</code> + Custom), and schedule windows (<code>12 AM–12 AM</code>, <code>12 PM–12 AM</code>, <code>6 AM–12 AM</code>, or Custom hours).</span>
+          </li>
+          <li>
+            <span class="feature-dot"></span>
+            <span><strong>3 Native AppWidgets + Live Configurator:</strong> Dashboard (4×2), Compact (2×1), and 7-Day Daily Stats (4×2) built with zero WebView overhead, shared <code>DataMath</code> + <code>Eng</code> engine, battery-safe <code>JobScheduler</code>, and Material You / Nothing OS themes.</span>
+          </li>
+          <li>
+            <span class="feature-dot"></span>
+            <span><strong>Full App Controls &amp; Interactive Analytics:</strong> Dual-SIM/Wi-Fi toggles, search/sort, threshold grouping, unhide manager, and clickable 7-day / billing month / hourly charts.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Right Column: Interactive Android Preview -->
+    <div class="device-column">
+      <div class="phone-frame">
+        <div class="phone-screen" id="phoneScreen">
+          <div class="status-bar">
+            <span id="clockLabel">9:41</span>
+            <span>5G · 92%</span>
+          </div>
+          <div class="app-content" id="appContent"></div>
+          <nav class="bottom-nav" id="bottomNav"></nav>
+          <div id="modalRoot"></div>
+          <div id="toastRoot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'dataflow_preview_state_v1';
+
+      function defaultApps() {
+        return [
+          { uid: 10142, origName: 'YouTube', pkg: 'com.google.android.youtube', rxMb: 582.4, txMb: 34.1, fgPct: 86, hours: [8,4,2,1,0,0,6,18,34,42,38,44,68,52,48,39,46,61,72,22,12,8,6,5] },
+          { uid: 10118, origName: 'Chrome', pkg: 'com.android.chrome', rxMb: 284.6, txMb: 28.4, fgPct: 91, hours: [2,1,0,0,0,1,4,15,24,31,29,22,26,30,28,25,22,18,16,10,5,3,1,0] },
+          { uid: 10205, origName: 'Instagram', pkg: 'com.instagram.android', rxMb: 196.2, txMb: 41.8, fgPct: 74, hours: [4,2,1,0,0,0,2,12,18,16,14,19,28,20,16,18,22,26,18,9,4,2,1,0] },
+          { uid: 10176, origName: 'WhatsApp', pkg: 'com.whatsapp', rxMb: 86.5, txMb: 32.7, fgPct: 68, hours: [1,1,0,0,0,1,3,8,11,10,9,12,14,9,8,9,10,8,6,3,2,1,1,0] },
+          { uid: 10244, origName: 'Spotify', pkg: 'com.spotify.music', rxMb: 74.2, txMb: 6.4, fgPct: 42, hours: [0,0,0,0,0,0,2,14,16,8,6,4,6,8,6,4,6,5,3,1,0,0,0,0] },
+          { uid: -5, origName: 'Removed apps', pkg: 'uninstalled.uid', rxMb: 62.8, txMb: 9.2, fgPct: 50, uninstalled: true, hours: [0,0,0,0,0,0,0,4,8,12,16,14,10,6,2,0,0,0,0,0,0,0,0,0] },
+          { uid: 10301, origName: 'Maps', pkg: 'com.google.android.apps.maps', rxMb: 31.4, txMb: 4.8, fgPct: 82, hours: [0,0,0,0,0,0,1,6,8,4,2,3,2,4,2,1,2,1,0,0,0,0,0,0] },
+        ];
+      }
+
+      function buildInitialHistory() {
+        const today = new Date();
+        const recs = [];
+        const sampleTotals = [1420, 1890, 2240, 1650, 980, 2110, 1740, 1320, 1590, 2060, 1180, 1460, 1820, 1290, 1710, 1950, 880, 1520, 1640, 2310, 1410, 1190, 1540, 1780, 1360, 1490, 1920, 1240, 1680, 1530];
+        for (let i = 1; i <= 30; i++) {
+          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+          const totalMb = sampleTotals[(i - 1) % sampleTotals.length];
+          const rxMb = Number((totalMb * 0.86).toFixed(1));
+          const txMb = Number((totalMb * 0.14).toFixed(1));
+          recs.push({
+            id: 'win_' + d.toISOString().slice(0, 10),
+            dateIso: d.toISOString().slice(0, 10),
+            label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+            rxMb,
+            txMb,
+            windowLabel: '12:00 PM – 12:00 AM',
+          });
+        }
+        return recs;
+      }
+
+      function defaultState() {
+        return {
+          tab: 'home',
+          onboarded: true,
+          onboardPage: 0,
+          moreInfoOpen: false,
+          hiddenOpen: false,
+          theme: 'light', // light | dark | system
+          base: 1024, // 1024 | 1000
+          limV: 2,
+          limU: 'GB',
+          mode: 0, // 0 = Daily window, 1 = Monthly cycle
+          startMin: 720, // 12:00 PM
+          endMin: 0, // 12:00 AM
+          cycleDay: 1,
+          monthStartDay: 1,
+          usageAccess: true,
+          notif: true,
+          thresholds: [
+            { pct: 50, on: true },
+            { pct: 75, on: true },
+            { pct: 90, on: true },
+            { pct: 100, on: true },
+          ],
+          apps: defaultApps(),
+          overrides: {}, // uid -> { name, hidden, rxMb, txMb }
+          history: buildInitialHistory(),
+          selectedRecentIdx: 0,
+          selectedMonthIdx: null,
+          selectedHourIdx: 18,
+          selectedAppHourIdx: null,
+          appSearch: '',
+          netType: 'mobile', // mobile | wifi
+          appPeriod: 0, // 0=Today, 1=Yesterday, 2=Day before yesterday, 3=This month, 4=Previous month
+          minKb: 100, // 0 | 100 | 1024
+          weekendOn: false,
+          weekendLimV: 3,
+          weekendLimU: 'GB',
+          rolloverOn: false,
+          secondWinOn: false,
+          ongoingNotif: false,
+          autoOngoingOn: false,
+          autoOngoingPct: 100,
+          smartDetectOn: false,
+          smartDetectSens: 'balanced',
+          smartLearnedApps: 4,
+          simSlot: 0,
+          wTheme: 'dark', // dark | light | trans-dark
+          wAccent: '#3db2ff',
+          wPrivacy: false,
+          modal: null, // { type: 'app', uid } | { type: 'record', id } | { type: 'compare' } | { type: 'confirmClear' } | { type: 'hiddenApps' } | { type: 'obLimit' } | { type: 'obHours' }
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const parsed = JSON.parse(raw);
+          return { ...defaultState(), ...parsed, modal: null };
+        } catch {
+          return defaultState();
+        }
+      }
+
+      let state = loadState();
+      let toastTimer = null;
+
+      function saveState() {
+        try {
+          const toSave = { ...state, modal: null };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+        } catch {}
+      }
+
+      function showToast(msg) {
+        const root = document.getElementById('toastRoot');
+        root.innerHTML = `<div class="toast-bar">${esc(msg)}</div>`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { root.innerHTML = ''; }, 2400);
+      }
+
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function mbUnit() {
+        return state.base === 1000 ? 1000 : 1024;
+      }
+
+      function limitMb() {
+        const v = Number(state.limV) || 2;
+        return state.limU === 'MB' ? v : v * mbUnit();
+      }
+
+      function fmtMb(mb) {
+        const k = mbUnit();
+        if (mb >= k) return (mb / k).toFixed(2) + (k === 1000 ? ' GB' : ' GB');
+        return mb.toFixed(1) + ' MB';
+      }
+
+      function fmtMin(m) {
+        const h24 = Math.floor(m / 60) % 24;
+        const mm = m % 60;
+        const ap = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(mm).padStart(2, '0')} ${ap}`;
+      }
+
+      function fmtHour(h) {
+        const ap = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${h12} ${ap}`;
+      }
+
+      function getEffectiveApp(app) {
+        const ov = state.overrides[app.uid] || {};
+        const name = (ov.name && ov.name.trim()) ? ov.name.trim() : app.origName;
+        const rxMb = ov.rxMb != null ? Number(ov.rxMb) : app.rxMb;
+        const txMb = ov.txMb != null ? Number(ov.txMb) : app.txMb;
+        const hidden = Boolean(ov.hidden);
+        const totalMb = rxMb + txMb;
+        const ratio = (app.rxMb + app.txMb) > 0 ? totalMb / (app.rxMb + app.txMb) : 1;
+        const hours = app.hours.map(v => Number((v * ratio).toFixed(1)));
+        const modified = Boolean((ov.name && ov.name.trim()) || ov.hidden || ov.rxMb != null || ov.txMb != null);
+        return { ...app, name, rxMb, txMb, totalMb, hidden, hours, modified, ov };
+      }
+
+      function allEffectiveApps() {
+        return state.apps.map(getEffectiveApp).sort((a, b) => b.totalMb - a.totalMb);
+      }
+
+      function currentWindowUsage() {
+        const apps = allEffectiveApps();
+        const rxMb = apps.reduce((s, a) => s + a.rxMb, 0);
+        const txMb = apps.reduce((s, a) => s + a.txMb, 0);
+        return { rxMb, txMb, totalMb: rxMb + txMb };
+      }
+
+      /** Computes billing month start date based on state.monthStartDay (1..28). */
+      function getMonthCycleStart() {
+        const now = new Date();
+        const d = Math.max(1, Math.min(28, Number(state.monthStartDay) || 1));
+        if (now.getDate() >= d) {
+          return new Date(now.getFullYear(), now.getMonth(), d);
+        }
+        return new Date(now.getFullYear(), now.getMonth() - 1, d);
+      }
+
+      function getMonthCycleRecords() {
+        const start = getMonthCycleStart();
+        const startIso = start.toISOString().slice(0, 10);
+        const days = [];
+        const cur = new Date(start);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const histMap = new Map(state.history.map(r => [r.dateIso, r]));
+
+        while (cur <= today) {
+          const iso = cur.toISOString().slice(0, 10);
+          const isToday = iso === today.toISOString().slice(0, 10);
+          const lbl = String(cur.getDate());
+          const fullLbl = cur.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          if (isToday) {
+            const cw = currentWindowUsage();
+            days.push({ dateIso: iso, shortLbl: lbl, label: `${fullLbl} (Today)`, rxMb: cw.rxMb, txMb: cw.txMb, totalMb: cw.totalMb, isToday: true });
+          } else {
+            const rec = histMap.get(iso);
+            const rx = rec ? rec.rxMb : 0;
+            const tx = rec ? rec.txMb : 0;
+            days.push({ dateIso: iso, shortLbl: lbl, label: fullLbl, rxMb: rx, txMb: tx, totalMb: rx + tx, isToday: false, recordId: rec ? rec.id : null });
+          }
+          cur.setDate(cur.getDate() + 1);
+        }
+        return { start, startIso, days };
+      }
+
+      function applyTheme() {
+        const screen = document.getElementById('phoneScreen');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const isDark = state.theme === 'dark' || (state.theme === 'system' && prefersDark);
+        screen.classList.toggle('dark', isDark);
+      }
+
+      function iconSvg(kind, active) {
+        const stroke = active ? 'currentColor' : 'currentColor';
+        switch (kind) {
+          case 'home': return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/></svg>`;
+          case 'apps': return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>`;
+          case 'analytics': return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="9"/></svg>`;
+          case 'history': return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><polyline points="12 7 12 12 15.5 14"/></svg>`;
+          case 'settings': return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+        }
+      }
+
+      function renderNav() {
+        const nav = document.getElementById('bottomNav');
+        if (!state.onboarded) {
+          nav.style.display = 'none';
+          return;
+        }
+        nav.style.display = 'grid';
+        const tabs = [
+          ['home', 'Home'],
+          ['apps', 'Apps'],
+          ['analytics', 'Analytics'],
+          ['history', 'History'],
+          ['settings', 'Settings'],
+        ];
+        nav.innerHTML = tabs.map(([id, label]) => `
+          <button class="nav-btn ${state.tab === id ? 'active' : ''}" data-tab="${id}">
+            ${iconSvg(id, state.tab === id)}
+            <span>${label}</span>
+          </button>
+        `).join('');
+        nav.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.onclick = () => {
+            state.tab = btn.dataset.tab;
+            saveState();
+            render();
+          };
+        });
+      }
+
+      function renderOnboarding() {
+        const isDaily = state.mode === 0;
+        let stepBody = '';
+        if (state.onboardPage === 0) {
+          stepBody = `
+            <h2 style="margin:4px 0 2px;font-size:19px;">How do you want to track data?</h2>
+            <p style="margin:0 0 6px;font-size:12.5px;color:var(--df-sub);">Choose daily tracking for carrier daily packs, or monthly cycle tracking for monthly plans.</p>
+            <button type="button" class="ob-opt-card ${isDaily ? 'selected' : ''}" id="obModeDaily">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>Daily data tracking</strong>
+                <span class="badge-mini">Popular</span>
+              </div>
+              <div style="font-size:11.5px;color:var(--df-sub);margin-top:4px;">Daily quota (e.g. 1.5 GB or 2 GB/day) with daytime-only &amp; custom hours.</div>
+            </button>
+            <button type="button" class="ob-opt-card ${!isDaily ? 'selected' : ''}" id="obModeMonthly">
+              <strong>Monthly tracking</strong>
+              <div style="font-size:11.5px;color:var(--df-sub);margin-top:4px;">Full billing month (e.g. 25 GB or 30 GB/month) starting on your reset day.</div>
+            </button>
+            <div class="df-card" style="margin:4px 0 0;padding:11px 13px;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--df-accent);">100% Private &amp; Offline</div>
+              <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">Zero internet permission, zero trackers. Everything stays on your phone.</div>
+            </div>
+          `;
+        } else if (state.onboardPage === 1) {
+          const presets = isDaily
+            ? [[500, 'MB', ''], [1, 'GB', ''], [1.5, 'GB', ''], [2, 'GB', 'Preferred'], [2.5, 'GB', ''], [3, 'GB', ''], [5, 'GB', '']]
+            : [[10, 'GB', ''], [15, 'GB', ''], [25, 'GB', 'Popular'], [30, 'GB', 'Preferred'], [50, 'GB', ''], [75, 'GB', ''], [100, 'GB', '']];
+          const isPre = presets.some(([v, u]) => Number(state.limV) === v && state.limU === u);
+          stepBody = `
+            <h2 style="margin:4px 0 2px;font-size:19px;">Select ${isDaily ? 'daily' : 'monthly'} data limit</h2>
+            <p style="margin:0 0 6px;font-size:12.5px;color:var(--df-sub);">Tap a preset or set a custom amount.</p>
+            <div class="ob-grid-2">
+              ${presets.map(([v, u, tag]) => {
+                const sel = Number(state.limV) === v && state.limU === u;
+                return `<button type="button" class="ob-preset ${sel ? 'selected' : ''}" data-ob-lim="${v}" data-ob-unit="${u}">
+                  <div>${v} ${u}</div>
+                  ${tag ? `<div style="font-size:10px;margin-top:3px;color:${sel ? 'var(--df-accent)' : 'var(--df-sub)'};">${tag}</div>` : ''}
+                </button>`;
+              }).join('')}
+              <button type="button" class="ob-preset ${!isPre ? 'selected' : ''}" id="obCustomLimitBtn">
+                <div>${!isPre ? `${state.limV} ${state.limU}` : 'Custom'}</div>
+                <div style="font-size:10px;margin-top:3px;color:var(--df-sub);">Any MB / GB</div>
+              </button>
+            </div>
+          `;
+        } else if (state.onboardPage === 2) {
+          if (isDaily) {
+            const isNorm = state.startMin === 0 && state.endMin === 0;
+            const isDay = state.startMin === 720 && state.endMin === 0;
+            const isMorn = state.startMin === 360 && state.endMin === 0;
+            const isCust = !isNorm && !isDay && !isMorn;
+            stepBody = `
+              <h2 style="margin:4px 0 2px;font-size:19px;">Choose counting schedule</h2>
+              <p style="margin:0 0 6px;font-size:12.5px;color:var(--df-sub);">Pick when DataFlow counts your daily mobile data.</p>
+              <button type="button" class="ob-opt-card ${isNorm ? 'selected' : ''}" data-ob-sm="0" data-ob-em="0">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Normal day (12:00 AM – 12:00 AM)</strong><span class="badge-mini">Recommended</span></div>
+                <div style="font-size:11.5px;color:var(--df-sub);margin-top:3px;">Full 24-hour daily tracking.</div>
+              </button>
+              <button type="button" class="ob-opt-card ${isDay ? 'selected' : ''}" data-ob-sm="720" data-ob-em="0">
+                <strong>Daytime only (12:00 PM – 12:00 AM)</strong>
+                <div style="font-size:11.5px;color:var(--df-sub);margin-top:3px;">12h window. Skips midnight–noon (ideal for free-night plans).</div>
+              </button>
+              <button type="button" class="ob-opt-card ${isMorn ? 'selected' : ''}" data-ob-sm="360" data-ob-em="0">
+                <strong>Morning to Night (6:00 AM – 12:00 AM)</strong>
+                <div style="font-size:11.5px;color:var(--df-sub);margin-top:3px;">18h active window. Skips 12 AM – 6 AM.</div>
+              </button>
+              <button type="button" class="ob-opt-card ${isCust ? 'selected' : ''}" id="obCustomHoursBtn">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Custom schedule</strong><span class="badge-mini">${isCust ? 'Active' : 'Popup'}</span></div>
+                <div style="font-size:11.5px;color:var(--df-sub);margin-top:3px;">${isCust ? `${fmtMin(state.startMin)} – ${fmtMin(state.endMin)}` : 'Set any custom start & end hours in popup.'}</div>
+              </button>
+            `;
+          } else {
+            const dPres = [1, 5, 10, 15, 20, 25];
+            stepBody = `
+              <h2 style="margin:4px 0 2px;font-size:19px;">Monthly cycle reset day</h2>
+              <p style="margin:0 0 6px;font-size:12.5px;color:var(--df-sub);">Day of each month when your plan renews.</p>
+              <div class="ob-grid-2">
+                ${dPres.map(d => `<button type="button" class="ob-preset ${Number(state.cycleDay) === d ? 'selected' : ''}" data-ob-cday="${d}">Day ${d}</button>`).join('')}
+              </div>
+            `;
+          }
+        } else {
+          stepBody = `
+            <h2 style="margin:4px 0 2px;font-size:19px;">Ready to start</h2>
+            <p style="margin:0 0 6px;font-size:12.5px;color:var(--df-sub);">Review your configuration &amp; enable Usage access.</p>
+            <div class="df-card" style="margin:0;">
+              <div class="field-row"><span>Mode</span><strong>${isDaily ? 'Daily tracking' : 'Monthly cycle'}</strong></div>
+              <div class="field-row"><span>Limit</span><strong style="color:var(--df-accent)">${state.limV} ${state.limU}</strong></div>
+              <div class="field-row"><span>Schedule</span><strong>${isDaily ? `${fmtMin(state.startMin)} – ${fmtMin(state.endMin)}` : `Resets on Day ${state.cycleDay}`}</strong></div>
+            </div>
+            <div class="df-card" style="margin:4px 0 0;">
+              <div class="field-row">
+                <span>Usage access</span>
+                <button class="btn-df ${state.usageAccess ? 'tint' : 'subtle'}" id="obToggleUa">${state.usageAccess ? 'Allowed ✓' : 'Grant access'}</button>
+              </div>
+              <div class="field-row">
+                <span>Data alerts (50–100%)</span>
+                <button class="toggle ${state.notif ? 'on' : ''}" id="obToggleNotif" aria-label="Toggle alerts"></button>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="onboard-wrap">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:12px;font-weight:700;color:var(--df-sub);">DataFlow Setup · Step ${state.onboardPage + 1}/4</span>
+              <button class="btn-df subtle" id="obSkip" style="padding:5px 10px;font-size:11.5px;">Skip</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+              ${[0,1,2,3].map(i => `<span style="height:4px;border-radius:99px;background:${i <= state.onboardPage ? 'var(--df-accent)' : 'var(--df-line)'}"></span>`).join('')}
+            </div>
+            ${stepBody}
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              ${state.onboardPage > 0 ? `<button class="btn-df subtle" id="obPrev" style="flex:1;">Back</button>` : ''}
+              <button class="btn-df accent" id="obNext" style="flex:2;">
+                ${state.onboardPage === 3 ? 'Get started' : 'Continue'}
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderHome() {
+        const cw = currentWindowUsage();
+        const lim = limitMb();
+        const pct = Math.round((cw.totalMb / lim) * 100);
+        const clamped = Math.min(1, cw.totalMb / lim);
+        const r = 74;
+        const c = 2 * Math.PI * r;
+        const dashOffset = c * (1 - clamped);
+        const statusColor = pct >= 100 ? 'var(--df-bad)' : pct >= 75 ? 'var(--df-warn)' : 'var(--df-good)';
+        const statusBg = pct >= 100 ? 'rgba(208,47,47,0.13)' : pct >= 75 ? 'rgba(168,100,0,0.13)' : 'rgba(14,143,99,0.13)';
+        const statusTxt = pct >= 100 ? `Over limit (${pct}%)` : pct >= 75 ? `${pct}% used` : `On track (${pct}%)`;
+        const remText = cw.totalMb <= lim ? `${fmtMb(lim - cw.totalMb)} left` : `${fmtMb(cw.totalMb - lim)} over limit`;
+
+        const yRec = state.history[0];
+        const mc = getMonthCycleRecords();
+        const monthSumMb = mc.days.reduce((s, d) => s + d.totalMb, 0);
+        const activeMonthDays = mc.days.filter(d => d.totalMb > 0 || d.isToday);
+        const avgMb = activeMonthDays.length ? monthSumMb / activeMonthDays.length : 0;
+        const highRec = mc.days.reduce((best, d) => (!best || d.totalMb > best.totalMb) ? d : best, null);
+        const highMb = highRec ? highRec.totalMb : 0;
+        const highSub = highRec ? highRec.label : 'No record';
+        const monthSub = `Since ${mc.start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+        const winSubtitle = state.mode === 0 ? `${fmtMin(state.startMin)} – ${fmtMin(state.endMin)}` : `Monthly cycle · Day ${state.cycleDay}`;
+
+        return `
+          <div class="app-header">
+            <div>
+              <h2 class="app-h1">DataFlow</h2>
+              <div class="app-sub">${esc(winSubtitle)}</div>
+            </div>
+            <button class="btn-df tint" id="btnRefresh">Refresh</button>
+          </div>
+
+          <div class="df-card">
+            <div class="ring-wrap">
+              <div class="ring-box">
+                <svg width="176" height="176" viewBox="0 0 176 176" style="transform:rotate(-90deg)">
+                  <circle cx="88" cy="88" r="${r}" stroke="var(--df-line)" stroke-width="14" fill="none" />
+                  <circle cx="88" cy="88" r="${r}" stroke="${pct >= 100 ? 'var(--df-bad)' : 'var(--df-accent)'}" stroke-width="14" stroke-linecap="round" fill="none"
+                    stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" />
+                </svg>
+                <div class="ring-center">
+                  <div class="ring-val">${fmtMb(cw.totalMb)}</div>
+                  <div class="ring-of">of ${state.limV} ${state.limU}</div>
+                  <span class="status-pill" style="background:${statusBg};color:${statusColor}">${statusTxt}</span>
+                </div>
+              </div>
+              <div class="ring-meta">
+                <span><strong>${esc(remText)}</strong></span>
+                <span style="color:var(--df-sub)">Updated now</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-label">${state.mode === 0 ? 'Yesterday' : 'Last cycle'}</div>
+              <div class="stat-value">${yRec ? fmtMb(yRec.rxMb + yRec.txMb) : '0 MB'}</div>
+              <div class="stat-sub">${yRec ? esc(yRec.label) : 'No record'}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Average</div>
+              <div class="stat-value">${fmtMb(avgMb)}</div>
+              <div class="stat-sub">${esc(monthSub)}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">This month</div>
+              <div class="stat-value">${fmtMb(monthSumMb)}</div>
+              <div class="stat-sub">${esc(monthSub)}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Highest</div>
+              <div class="stat-value">${fmtMb(highMb)}</div>
+              <div class="stat-sub">${esc(highSub)}</div>
+            </div>
+          </div>
+
+          <div class="df-card" style="cursor:pointer" id="moreInfoToggle">
+            <div class="df-card-title" style="margin-bottom:${state.moreInfoOpen ? '10px' : '0'}">
+              <span>More info</span>
+              <span style="font-size:12px;color:var(--df-sub)">${state.moreInfoOpen ? 'Hide ▲' : 'Show ▼'}</span>
+            </div>
+            ${state.moreInfoOpen ? `
+              <div style="font-size:12.5px;display:grid;gap:7px;">
+                <div style="display:flex;justify-content:space-between;">
+                  <span style="color:var(--df-sub)">Downloaded / Uploaded</span>
+                  <strong>${fmtMb(cw.rxMb)} / ${fmtMb(cw.txMb)}</strong>
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                  <span style="color:var(--df-sub)">Live speed</span>
+                  <strong>↓ 1.8 MB/s · ↑ 240 KB/s</strong>
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                  <span style="color:var(--df-sub)">Tracking source</span>
+                  <strong>${state.usageAccess ? 'Usage access (exact)' : 'Counter snapshots'}</strong>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      function periodAppScale(period, uid) {
+        const j = ((uid % 7) - 3) * 0.04;
+        if (period === 1) return Math.max(0.35, 1.08 + j);
+        if (period === 2) return Math.max(0.35, 0.92 - j);
+        if (period === 3) return Math.max(4, 14.5 + (uid % 5) * 1.1);
+        if (period === 4) return Math.max(4, 16.2 - (uid % 4) * 1.2);
+        return 1.0;
+      }
+
+      function renderApps() {
+        const q = (state.appSearch || '').trim().toLowerCase();
+        const isWifi = state.netType === 'wifi';
+        const period = Number(state.appPeriod || 0);
+        const periodLabels = ['Today', 'Yesterday', 'Day before yesterday', 'This month', 'Previous month'];
+        const rawAll = allEffectiveApps().map(a => {
+          const pScale = periodAppScale(period, a.uid);
+          const netMult = isWifi ? (a.uid === 10142 ? 1.85 : a.uid === 10244 ? 1.4 : 1.15) : 1.0;
+          const mult = pScale * netMult;
+          if (mult === 1.0) return a;
+          const rxMb = Number((a.rxMb * mult).toFixed(1));
+          const txMb = Number((a.txMb * mult).toFixed(1));
+          return { ...a, rxMb, txMb, totalMb: rxMb + txMb };
+        });
+        const sorted = [...rawAll].sort((a, b) => b.totalMb - a.totalMb);
+        const matching = sorted.filter(a => !q || a.name.toLowerCase().includes(q) || a.origName.toLowerCase().includes(q));
+        const minMb = state.minKb === 1024 ? 1 : (state.minKb === 100 ? 0.1 : 0);
+        const visible = matching.filter(a => !a.hidden && (q || minMb === 0 || a.totalMb >= minMb || a.modified || a.uninstalled));
+        const hidden = matching.filter(a => a.hidden);
+        const maxMb = Math.max(1, ...rawAll.map(a => a.totalMb));
+        const totalAll = rawAll.reduce((s, a) => s + a.totalMb, 0);
+
+        const rowHtml = (a) => {
+          const pctW = Math.max(4, Math.round((a.totalMb / maxMb) * 100));
+          const share = totalAll > 0 ? Math.round((a.totalMb / totalAll) * 100) : 0;
+          const renamed = a.name !== a.origName;
+          const edited = a.ov.rxMb != null || a.ov.txMb != null;
+          return `
+            <div class="app-row" data-app-uid="${a.uid}">
+              <div class="app-row-top">
+                <div class="app-name">
+                  <span class="app-name-txt">${esc(a.name)}</span>
+                  ${renamed ? `<span class="badge-mini">Renamed</span>` : ''}
+                  ${edited && !isWifi ? `<span class="badge-mini warn">Edited</span>` : ''}
+                  ${a.uninstalled ? `<span class="badge-mini warn">Uninstalled</span>` : ''}
+                </div>
+                <div class="app-total">${fmtMb(a.totalMb)}</div>
+              </div>
+              <div class="prog-track">
+                <div class="prog-fill" style="width:${pctW}%"></div>
+              </div>
+              <div class="app-sub-row">
+                <span>${renamed ? `Orig: ${esc(a.origName)}` : `${a.fgPct}% foreground`}</span>
+                <span>↓ ${fmtMb(a.rxMb)} · ↑ ${fmtMb(a.txMb)} (${share}%)</span>
+              </div>
+            </div>
+          `;
+        };
+
+        const simNote = !isWifi && state.simSlot > 0 ? ` (SIM ${state.simSlot})` : '';
+        const periodSubtitle = period === 3
+          ? `This month (from Day ${state.monthStartDay})`
+          : period === 4
+          ? `Previous month (Day ${state.monthStartDay})`
+          : periodLabels[period];
+        return `
+          <div class="app-header">
+            <div>
+              <h2 class="app-h1">App usage</h2>
+              <div class="app-sub">${state.usageAccess ? `${isWifi ? 'Wi-Fi' : 'Mobile' + simNote} · ${periodSubtitle} · Total ${fmtMb(totalAll)}` : 'Usage access disabled (enable in Settings)'}</div>
+            </div>
+            <div class="seg">
+              <button data-net="mobile" class="${!isWifi ? 'active' : ''}">Mobile</button>
+              <button data-net="wifi" class="${isWifi ? 'active' : ''}">Wi-Fi</button>
+            </div>
+          </div>
+
+          <input type="text" class="df-input search-box" id="appSearchInput" placeholder="Search apps or original names..." value="${esc(state.appSearch)}" />
+
+          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px;">
+            ${periodLabels.map((lbl, idx) => `
+              <button class="btn-df ${period === idx ? 'tint' : 'subtle'}" data-period="${idx}" style="white-space:nowrap;font-size:11px;padding:5px 9px;">${lbl}</button>
+            `).join('')}
+            <button class="btn-df ${state.minKb > 0 ? 'tint' : 'subtle'}" id="cycleMinKbBtn" style="white-space:nowrap;font-size:11px;padding:5px 9px;">
+              ${state.minKb === 0 ? 'Threshold: All' : state.minKb === 1024 ? 'Group < 1 MB' : 'Group < 100 KB'}
+            </button>
+          </div>
+
+          ${visible.length ? visible.map(rowHtml).join('') : `<div class="df-card" style="text-align:center;color:var(--df-sub);font-size:13px;">No visible apps match.</div>`}
+
+          ${hidden.length ? `
+            <div class="hidden-accordion">
+              <div id="toggleHiddenBtn" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-size:13.5px;font-weight:700;">
+                <span>Hidden apps (${hidden.length})</span>
+                <span style="font-size:12px;color:var(--df-sub)">${state.hiddenOpen ? 'Hide ▲' : 'Show ▼'}</span>
+              </div>
+              ${state.hiddenOpen ? `<div style="margin-top:10px;">${hidden.map(rowHtml).join('')}</div>` : ''}
+            </div>
+          ` : ''}
+        `;
+      }
+
+      function renderBarChart(items, maxVal, limitVal, selectedIdx, groupName, dense = false) {
+        return `
+          <div class="bar-chart ${dense ? 'dense' : ''}">
+            ${items.map((it, idx) => {
+              const hPct = maxVal > 0 ? Math.max(4, Math.round((it.totalMb / maxVal) * 100)) : 4;
+              const over = limitVal > 0 && it.totalMb > limitVal;
+              const color = over ? 'var(--df-bad)' : 'var(--df-accent)';
+              const hasSel = selectedIdx !== null && selectedIdx !== undefined;
+              const cls = hasSel ? (selectedIdx === idx ? 'selected' : 'dimmed') : '';
+              return `
+                <div class="bar-col ${cls}" data-bar-group="${groupName}" data-bar-idx="${idx}" title="${esc(it.label)}: ${fmtMb(it.totalMb)}">
+                  <div class="bar-fill" style="height:${hPct}%;background:${color}"></div>
+                  <div class="bar-lbl">${esc(it.shortLbl)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function renderAnalytics() {
+        const lim = limitMb();
+        // 1. Recent 7 windows
+        const recent = state.history.slice(0, 7).reverse().map(r => ({
+          id: r.id,
+          shortLbl: r.label.split(' ')[1] || r.label,
+          label: r.label,
+          rxMb: r.rxMb,
+          txMb: r.txMb,
+          totalMb: r.rxMb + r.txMb,
+        }));
+        const maxRecent = Math.max(lim, ...recent.map(x => x.totalMb), 1);
+        const selR = recent[state.selectedRecentIdx] || recent[recent.length - 1];
+
+        // 2. This month (from monthStartDay)
+        const mc = getMonthCycleRecords();
+        const maxMonth = Math.max(lim, ...mc.days.map(x => x.totalMb), 1);
+        if (state.selectedMonthIdx == null || state.selectedMonthIdx >= mc.days.length) {
+          state.selectedMonthIdx = mc.days.length - 1;
+        }
+        const selM = mc.days[state.selectedMonthIdx];
+
+        // 3. Hourly timeline
+        const apps = allEffectiveApps();
+        const hourly = Array.from({ length: 24 }, (_, h) => {
+          const tot = apps.reduce((s, a) => s + (a.hours[h] || 0), 0);
+          return {
+            hour: h,
+            shortLbl: h % 4 === 0 ? `${h}` : '',
+            label: `${fmtHour(h)} – ${fmtHour((h + 1) % 24)}`,
+            rxMb: Number((tot * 0.85).toFixed(1)),
+            txMb: Number((tot * 0.15).toFixed(1)),
+            totalMb: Number(tot.toFixed(1)),
+          };
+        });
+        const maxHour = Math.max(1, ...hourly.map(x => x.totalMb));
+        const totalWindowHour = Math.max(1, hourly.reduce((s, x) => s + x.totalMb, 0));
+        const selH = hourly[state.selectedHourIdx] || hourly[0];
+
+        const isWifi = state.netType === 'wifi';
+        return `
+          <div class="app-header">
+            <div>
+              <h2 class="app-h1">Analytics</h2>
+              <div class="app-sub">${isWifi ? 'Wi-Fi usage statistics' : 'Mobile data statistics'} · Tap any bar</div>
+            </div>
+            <div class="seg">
+              <button data-net="mobile" class="${!isWifi ? 'active' : ''}">Mobile</button>
+              <button data-net="wifi" class="${isWifi ? 'active' : ''}">Wi-Fi</button>
+            </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title">
+              <span>${state.mode === 0 ? 'Last 7 days' : 'Recent cycles'}</span>
+              <span style="font-size:11.5px;color:var(--df-sub)">Limit: ${state.limV} ${state.limU}</span>
+            </div>
+            ${renderBarChart(recent, maxRecent, lim, state.selectedRecentIdx, 'recent')}
+            ${selR ? `
+              <div class="detail-box">
+                <div class="detail-box-head">
+                  <span>${esc(selR.label)}</span>
+                  <span style="color:${selR.totalMb > lim ? 'var(--df-bad)' : 'var(--df-good)'}">${selR.totalMb > lim ? 'Exceeded' : 'Under limit'} (${Math.round((selR.totalMb / lim) * 100)}%)</span>
+                </div>
+                <div class="detail-grid">
+                  <div class="detail-kv"><span>Total</span><strong>${fmtMb(selR.totalMb)}</strong></div>
+                  <div class="detail-kv"><span>Downloaded</span><strong>${fmtMb(selR.rxMb)}</strong></div>
+                  <div class="detail-kv"><span>Uploaded</span><strong>${fmtMb(selR.txMb)}</strong></div>
+                </div>
+                <div style="margin-top:8px;">
+                  <button class="btn-df tint" id="openRecordFromChart" data-rec-id="${esc(selR.id)}">Open window record</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title">
+              <span>This month</span>
+              <span style="font-size:11.5px;color:var(--df-sub)">From day ${state.monthStartDay}</span>
+            </div>
+            ${renderBarChart(mc.days, maxMonth, lim, state.selectedMonthIdx, 'month', mc.days.length > 14)}
+            ${selM ? `
+              <div class="detail-box">
+                <div class="detail-box-head">
+                  <span>${esc(selM.label)}</span>
+                  <span style="color:${selM.totalMb > lim ? 'var(--df-bad)' : 'var(--df-accent)'}">${Math.round((selM.totalMb / lim) * 100)}% of limit</span>
+                </div>
+                <div class="detail-grid">
+                  <div class="detail-kv"><span>Total</span><strong>${fmtMb(selM.totalMb)}</strong></div>
+                  <div class="detail-kv"><span>Downloaded</span><strong>${fmtMb(selM.rxMb)}</strong></div>
+                  <div class="detail-kv"><span>Uploaded</span><strong>${fmtMb(selM.txMb)}</strong></div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title">
+              <span>Hourly timeline</span>
+              <span style="font-size:11.5px;color:var(--df-sub)">24h breakdown</span>
+            </div>
+            ${renderBarChart(hourly, maxHour, 0, state.selectedHourIdx, 'hour', true)}
+            ${selH ? `
+              <div class="detail-box">
+                <div class="detail-box-head">
+                  <span>${esc(selH.label)}</span>
+                  <span style="color:var(--df-accent)">${Math.round((selH.totalMb / totalWindowHour) * 100)}% of window</span>
+                </div>
+                <div class="detail-grid">
+                  <div class="detail-kv"><span>Total</span><strong>${fmtMb(selH.totalMb)}</strong></div>
+                  <div class="detail-kv"><span>Downloaded</span><strong>${fmtMb(selH.rxMb)}</strong></div>
+                  <div class="detail-kv"><span>Uploaded</span><strong>${fmtMb(selH.txMb)}</strong></div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      function renderHistory() {
+        const lim = limitMb();
+        return `
+          <div class="app-header">
+            <div>
+              <h2 class="app-h1">History</h2>
+              <div class="app-sub">${state.history.length} saved windows · Tap to edit or delete</div>
+            </div>
+          </div>
+
+          ${state.history.length ? state.history.map(r => {
+            const tot = r.rxMb + r.txMb;
+            const pct = Math.round((tot / lim) * 100);
+            const over = tot > lim;
+            return `
+              <div class="app-row" data-record-id="${esc(r.id)}">
+                <div class="app-row-top">
+                  <div class="app-name"><span class="app-name-txt">${esc(r.label)}</span></div>
+                  <div class="app-total" style="color:${over ? 'var(--df-bad)' : 'var(--df-text)'}">${fmtMb(tot)}</div>
+                </div>
+                <div class="prog-track">
+                  <div class="prog-fill" style="width:${Math.min(100, pct)}%;background:${over ? 'var(--df-bad)' : 'var(--df-accent)'}"></div>
+                </div>
+                <div class="app-sub-row">
+                  <span>${esc(r.windowLabel)} · ${pct}% of limit</span>
+                  <span>↓ ${fmtMb(r.rxMb)} · ↑ ${fmtMb(r.txMb)}</span>
+                </div>
+              </div>
+            `;
+          }).join('') : `<div class="df-card" style="text-align:center;color:var(--df-sub);font-size:13px;">No saved window history yet.</div>`}
+        `;
+      }
+
+      function renderSettings() {
+        const daysOpts = Array.from({ length: 28 }, (_, i) => i + 1)
+          .map(d => `<option value="${d}" ${Number(state.monthStartDay) === d ? 'selected' : ''}>Day ${d}</option>`)
+          .join('');
+        const cycleOpts = Array.from({ length: 28 }, (_, i) => i + 1)
+          .map(d => `<option value="${d}" ${Number(state.cycleDay) === d ? 'selected' : ''}>Day ${d}</option>`)
+          .join('');
+
+        return `
+          <div class="app-header">
+            <div>
+              <h2 class="app-h1">Settings</h2>
+              <div class="app-sub">Quota, schedule, theme &amp; backups</div>
+            </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>General &amp; Schedule</span></div>
+            <div class="field-row">
+              <span>Data limit</span>
+              <span style="display:flex;gap:6px;align-items:center;">
+                <input type="number" min="0.1" step="0.1" class="df-input" id="setLimV" value="${esc(state.limV)}" style="width:70px;" />
+                <select class="df-select" id="setLimU">
+                  <option value="GB" ${state.limU === 'GB' ? 'selected' : ''}>GB</option>
+                  <option value="MB" ${state.limU === 'MB' ? 'selected' : ''}>MB</option>
+                </select>
+              </span>
+            </div>
+            <div class="field-row">
+              <span>Counting mode</span>
+              <div class="seg">
+                <button data-mode="0" class="${state.mode === 0 ? 'active' : ''}">Daily</button>
+                <button data-mode="1" class="${state.mode === 1 ? 'active' : ''}">Monthly</button>
+              </div>
+            </div>
+            ${state.mode === 0 ? `
+              <div class="field-row">
+                <span>Window hours</span>
+                <span style="display:flex;gap:6px;align-items:center;">
+                  <input type="time" class="df-input" id="setStartTime" value="${String(Math.floor(state.startMin / 60)).padStart(2, '0')}:${String(state.startMin % 60).padStart(2, '0')}" />
+                  <span>–</span>
+                  <input type="time" class="df-input" id="setEndTime" value="${String(Math.floor(state.endMin / 60)).padStart(2, '0')}:${String(state.endMin % 60).padStart(2, '0')}" />
+                </span>
+              </div>
+            ` : `
+              <div class="field-row">
+                <span>Cycle resets on</span>
+                <button class="btn-df tint" id="btnPickCycleDay">Day ${state.cycleDay}</button>
+              </div>
+            `}
+            <div class="field-row">
+              <div>
+                <div>Month starts on day</div>
+                <div style="font-size:11px;color:var(--df-sub)">Controls "This month" on Home &amp; Analytics</div>
+              </div>
+              <button class="btn-df tint" id="btnPickMonthDay">Day ${state.monthStartDay}</button>
+            </div>
+            <div class="field-row">
+              <div>
+                <div>Weekend custom limit</div>
+                <div style="font-size:11px;color:var(--df-sub)">Use ${state.weekendLimV} ${state.weekendLimU} on Sat &amp; Sun</div>
+              </div>
+              <button class="toggle ${state.weekendOn ? 'on' : ''}" id="toggleWeekend" aria-label="Toggle Weekend limit"></button>
+            </div>
+            <div class="field-row">
+              <div>
+                <div>Carry over unused data</div>
+                <div style="font-size:11px;color:var(--df-sub)">Roll over unused quota from previous window</div>
+              </div>
+              <button class="toggle ${state.rolloverOn ? 'on' : ''}" id="toggleRollover" aria-label="Toggle Rollover"></button>
+            </div>
+            ${state.mode === 0 ? `
+              <div class="field-row">
+                <div>
+                  <div>Second daily window</div>
+                  <div style="font-size:11px;color:var(--df-sub)">Track daytime + free-night windows</div>
+                </div>
+                <button class="toggle ${state.secondWinOn ? 'on' : ''}" id="toggleSecondWin" aria-label="Toggle Second window"></button>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>App management</span></div>
+            <div class="field-row">
+              <span>Hidden apps</span>
+              <button class="btn-df tint" id="btnManageHidden">${Object.values(state.overrides).filter(o => o.hidden).length} hidden · Manage</button>
+            </div>
+            <div class="field-row">
+              <span>Reset app customizations</span>
+              <button class="btn-df subtle" id="btnResetApps">Reset all</button>
+            </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>Appearance &amp; Units</span></div>
+            <div class="field-row">
+              <span>Theme</span>
+              <div class="seg">
+                <button data-theme="light" class="${state.theme === 'light' ? 'active' : ''}">Light</button>
+                <button data-theme="dark" class="${state.theme === 'dark' ? 'active' : ''}">Dark</button>
+                <button data-theme="system" class="${state.theme === 'system' ? 'active' : ''}">System</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span>Data units</span>
+              <div class="seg">
+                <button data-base="1024" class="${state.base === 1024 ? 'active' : ''}">1024</button>
+                <button data-base="1000" class="${state.base === 1000 ? 'active' : ''}">1000</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>SIM &amp; Alerts</span></div>
+            <div class="field-row">
+              <span>SIM tracking</span>
+              <div class="seg">
+                <button data-sim="0" class="${state.simSlot === 0 ? 'active' : ''}">All</button>
+                <button data-sim="1" class="${state.simSlot === 1 ? 'active' : ''}">SIM 1</button>
+                <button data-sim="2" class="${state.simSlot === 2 ? 'active' : ''}">SIM 2</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span>Usage access</span>
+              <button class="toggle ${state.usageAccess ? 'on' : ''}" id="toggleUsageAccess" aria-label="Toggle Usage access"></button>
+            </div>
+            <div class="field-row">
+              <div>
+                <div>Live status notification</div>
+                <div style="font-size:11px;color:var(--df-sub)">Data used &amp; green-to-red % bar (no Refresh button)</div>
+              </div>
+              <button class="toggle ${state.ongoingNotif ? 'on' : ''}" id="toggleOngoing" aria-label="Toggle Live status notification"></button>
+            </div>
+            ${state.ongoingNotif ? (() => {
+              const cw = currentWindowUsage();
+              const lim = limitMb();
+              const pct = Math.round((cw.totalMb / lim) * 100);
+              return `
+                <div style="background:var(--df-bg);border:1px solid var(--df-line);border-radius:12px;padding:10px 12px;margin:6px 0 8px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:750;margin-bottom:6px;">
+                    <span>${fmtMb(cw.totalMb)} / ${fmtMb(lim)} used</span>
+                    <span style="color:var(--df-sub)">${pct}%</span>
+                  </div>
+                  <div style="height:8px;border-radius:99px;background:rgba(100,116,139,0.22);overflow:hidden;">
+                    <div style="height:100%;width:${Math.min(100, pct)}%;background:linear-gradient(90deg,#16a34a 0%,#eab308 55%,#dc2626 100%);border-radius:99px;"></div>
+                  </div>
+                </div>
+              `;
+            })() : ''}
+            <div class="field-row">
+              <div>
+                <div>Auto-enable at custom %</div>
+                <div style="font-size:11px;color:var(--df-sub)">Turns live bar ON at ${state.autoOngoingPct}% · Resets next cycle</div>
+              </div>
+              <span style="display:flex;align-items:center;gap:8px;">
+                <button class="btn-df tint" id="btnAutoOngoingPct" style="padding:4px 9px;font-size:11.5px;">${state.autoOngoingPct}%</button>
+                <button class="toggle ${state.autoOngoingOn ? 'on' : ''}" id="toggleAutoOngoing" aria-label="Toggle Auto-enable Live Notification"></button>
+              </span>
+            </div>
+            <div class="field-row">
+              <div>
+                <div>Smart high usage detection</div>
+                <div style="font-size:11px;color:var(--df-sub)">${state.smartDetectOn ? `Mobile data only · ${state.smartDetectSens} (${state.smartLearnedApps} apps learned)` : 'Off · Adaptive mobile spike alerts (Wi-Fi excluded)'}</div>
+              </div>
+              <button class="toggle ${state.smartDetectOn ? 'on' : ''}" id="toggleSmartDetect" aria-label="Toggle Smart High Usage Detection"></button>
+            </div>
+            ${state.smartDetectOn ? `
+              <div style="display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px;">
+                ${['conservative', 'balanced', 'strict'].map(s => `
+                  <button class="btn-df ${state.smartDetectSens === s ? 'tint' : 'subtle'}" data-smart-sens="${s}" style="font-size:11px;padding:5px 9px;text-transform:capitalize;">${s}</button>
+                `).join('')}
+                <button class="btn-df danger" id="btnResetSmartLearned" style="font-size:11px;padding:5px 9px;">Reset learned</button>
+                <button class="btn-df accent" id="btnTestSmartAlert" style="font-size:11px;padding:5px 9px;">Test alert</button>
+              </div>
+            ` : ''}
+            <div class="field-row">
+              <span>Threshold alerts</span>
+              <button class="toggle ${state.notif ? 'on' : ''}" id="toggleNotif" aria-label="Toggle Alerts"></button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;">
+              ${state.thresholds.map((t, idx) => `
+                <button class="btn-df ${t.on ? 'tint' : 'subtle'}" data-thr-idx="${idx}" style="font-size:11.5px;padding:5px 10px;">
+                  ${t.pct}% ${t.on ? '✓' : 'Off'}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>Data &amp; Backups</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button class="btn-df subtle" id="btnCompare">Compare sources</button>
+              <button class="btn-df subtle" id="btnExportCsv">Export CSV</button>
+              <button class="btn-df subtle" id="btnBackupJson">Backup JSON</button>
+              <label class="btn-df subtle" style="text-align:center;cursor:pointer;">
+                Restore JSON
+                <input type="file" id="restoreJsonInput" accept="application/json" style="display:none;" />
+              </label>
+              <button class="btn-df danger" id="btnClearHist">Clear history</button>
+              <button class="btn-df subtle" id="btnResetDemo">Reset preview</button>
+            </div>
+            <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button class="btn-df tint" id="btnShowOnboarding">Setup wizard</button>
+              <button class="btn-df subtle" id="btnPrivacy">Privacy · Offline</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderModal() {
+        const root = document.getElementById('modalRoot');
+        if (!state.modal) {
+          root.innerHTML = '';
+          return;
+        }
+
+        if (state.modal.type === 'app') {
+          const app = allEffectiveApps().find(a => a.uid === state.modal.uid);
+          if (!app) { state.modal = null; root.innerHTML = ''; return; }
+          const period = Number(state.appPeriod || 0);
+          const pScale = periodAppScale(period, app.uid);
+          const isWifi = state.netType === 'wifi';
+          const netMult = isWifi ? (app.uid === 10142 ? 1.85 : app.uid === 10244 ? 1.4 : 1.15) : 1.0;
+          const totalScale = pScale * netMult;
+          const scaledTotal = Number((app.totalMb * totalScale).toFixed(1));
+          const scaledRx = Number((app.rxMb * totalScale).toFixed(1));
+          const scaledTx = Number((app.txMb * totalScale).toFixed(1));
+          const isMultiDay = period === 3 || period === 4;
+
+          const hours = isMultiDay
+            ? Array.from({ length: 14 }, (_, d) => {
+                const v = Number((app.hours[d % 24] * (totalScale / 8)).toFixed(1));
+                return {
+                  hour: d,
+                  shortLbl: String(d + 1),
+                  label: `Day ${d + 1}`,
+                  rxMb: Number((v * 0.85).toFixed(1)),
+                  txMb: Number((v * 0.15).toFixed(1)),
+                  totalMb: v,
+                };
+              })
+            : app.hours.map((v, h) => {
+                const sv = Number((v * totalScale).toFixed(1));
+                return {
+                  hour: h,
+                  shortLbl: h % 4 === 0 ? `${h}` : '',
+                  label: `${fmtHour(h)} – ${fmtHour((h + 1) % 24)}`,
+                  rxMb: Number((sv * 0.85).toFixed(1)),
+                  txMb: Number((sv * 0.15).toFixed(1)),
+                  totalMb: sv,
+                };
+              });
+          const maxH = Math.max(1, ...hours.map(x => x.totalMb));
+          let peak = hours[0];
+          for (const x of hours) if (x.totalMb > peak.totalMb) peak = x;
+          const selHIdx = state.selectedAppHourIdx != null ? state.selectedAppHourIdx : peak.hour;
+          const selH = hours[selHIdx] || peak;
+
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:17px;font-weight:750;">${esc(app.name)}</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">
+                      ${app.name !== app.origName ? `Original: ${esc(app.origName)} · ` : ''}${esc(app.pkg)}
+                    </div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+
+                <div class="detail-grid" style="background:var(--df-bg);padding:10px;border-radius:12px;margin-bottom:12px;border:1px solid var(--df-line);">
+                  <div class="detail-kv"><span>Total</span><strong>${fmtMb(scaledTotal)}</strong></div>
+                  <div class="detail-kv"><span>Downloaded</span><strong>${fmtMb(scaledRx)}</strong></div>
+                  <div class="detail-kv"><span>Uploaded</span><strong>${fmtMb(scaledTx)}</strong></div>
+                </div>
+
+                <div style="font-size:13px;font-weight:700;margin-bottom:4px;">TIMELY USAGE <span style="font-weight:500;color:var(--df-sub);font-size:11.5px;">(${isMultiDay ? `Peak ${esc(peak.label)}` : `Peak: ${fmtHour(peak.hour)}`} · ${fmtMb(peak.totalMb)})</span></div>
+                ${renderBarChart(hours, maxH, 0, selHIdx, 'appHour', true)}
+                <div class="detail-box" style="margin-bottom:12px;">
+                  <div class="detail-box-head">
+                    <span>${esc(selH.label)}</span>
+                    <span>${fmtMb(selH.totalMb)}</span>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--df-sub);">↓ ${fmtMb(selH.rxMb)} · ↑ ${fmtMb(selH.txMb)}</div>
+                </div>
+
+                <div style="border-top:1px solid var(--df-line);padding-top:12px;margin-bottom:12px;">
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Rename app</div>
+                  <div style="display:flex;gap:7px;">
+                    <input type="text" class="df-input" id="renameAppInput" value="${esc(app.name)}" style="flex:1;" placeholder="Enter custom name" />
+                    <button class="btn-df accent" id="saveRenameBtn">Save</button>
+                  </div>
+                  <div id="renameErr" class="err-text" style="display:none;"></div>
+                </div>
+
+                <div style="border-top:1px solid var(--df-line);padding-top:12px;margin-bottom:12px;">
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Edit data usage (MB)</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:center;">
+                    <input type="number" step="0.1" min="0" class="df-input" id="editRxInput" value="${app.rxMb.toFixed(1)}" aria-label="Download MB" />
+                    <input type="number" step="0.1" min="0" class="df-input" id="editTxInput" value="${app.txMb.toFixed(1)}" aria-label="Upload MB" />
+                    <button class="btn-df tint" id="saveUsageBtn">Apply</button>
+                  </div>
+                  <div style="font-size:10.5px;color:var(--df-sub);margin-top:4px;">Left: Downloaded MB · Right: Uploaded MB</div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--df-line);padding-top:12px;">
+                  <button class="btn-df subtle" id="toggleHideAppBtn">${app.hidden ? 'Unhide app' : 'Hide app'}</button>
+                  <button class="btn-df danger" id="resetAppBtn" ${app.modified ? '' : 'disabled style="opacity:0.5;cursor:not-allowed;"'}>Reset to original</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'record') {
+          const rec = state.history.find(r => r.id === state.modal.id);
+          if (!rec) { state.modal = null; root.innerHTML = ''; return; }
+          const tot = rec.rxMb + rec.txMb;
+          const pct = Math.round((tot / limitMb()) * 100);
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:17px;font-weight:750;">${esc(rec.label)}</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">${esc(rec.windowLabel)} · ${pct}% of limit</div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div class="detail-grid" style="background:var(--df-bg);padding:10px;border-radius:12px;margin-bottom:12px;border:1px solid var(--df-line);">
+                  <div class="detail-kv"><span>Total</span><strong>${fmtMb(tot)}</strong></div>
+                  <div class="detail-kv"><span>Downloaded</span><strong>${fmtMb(rec.rxMb)}</strong></div>
+                  <div class="detail-kv"><span>Uploaded</span><strong>${fmtMb(rec.txMb)}</strong></div>
+                </div>
+                <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Correct usage (MB)</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                  <input type="number" step="0.1" min="0" class="df-input" id="recRxInput" value="${rec.rxMb.toFixed(1)}" />
+                  <input type="number" step="0.1" min="0" class="df-input" id="recTxInput" value="${rec.txMb.toFixed(1)}" />
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button class="btn-df accent" id="saveRecBtn">Save changes</button>
+                  <button class="btn-df danger" id="deleteRecBtn">Delete record</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'compare') {
+          const cw = currentWindowUsage();
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Compare tracking sources</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div class="field-row"><span>NetworkStatsManager</span><strong>${fmtMb(cw.totalMb)}</strong></div>
+                <div class="field-row"><span>TrafficStats snapshots</span><strong>${fmtMb(cw.totalMb * 0.985)}</strong></div>
+                <div class="field-row"><span>Active source</span><strong>${state.usageAccess ? 'Usage access' : 'Snapshots'}</strong></div>
+                <div style="margin-top:12px;text-align:right;">
+                  <button class="btn-df accent" id="closeModalActionBtn">Done</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'hiddenApps') {
+          const hiddenList = allEffectiveApps().filter(a => a.hidden);
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Hidden apps (${hiddenList.length})</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                ${hiddenList.length ? `
+                  <div style="display:grid;gap:8px;margin-bottom:12px;">
+                    ${hiddenList.map(a => `
+                      <div style="display:flex;align-items:center;justify-content:space-between;background:var(--df-bg);padding:9px 11px;border-radius:11px;border:1px solid var(--df-line);">
+                        <div>
+                          <div style="font-size:13px;font-weight:700;">${esc(a.name)}</div>
+                          ${a.name !== a.origName ? `<div style="font-size:11px;color:var(--df-sub)">Orig: ${esc(a.origName)}</div>` : ''}
+                        </div>
+                        <button class="btn-df tint" data-unhide-uid="${a.uid}" style="font-size:11.5px;padding:5px 10px;">Unhide</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <button class="btn-df subtle" id="unhideAllBtn">Unhide all</button>
+                    <button class="btn-df accent" id="closeModalActionBtn">Done</button>
+                  </div>
+                ` : `
+                  <p style="font-size:13px;color:var(--df-sub);margin:0 0 12px;">No apps are currently hidden.</p>
+                  <button class="btn-df accent" id="closeModalActionBtn" style="width:100%;">Close</button>
+                `}
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'confirmClear') {
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Clear all history?</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <p style="font-size:13px;color:var(--df-sub);margin:0 0 14px;">This removes all saved window records in the preview. Current window counters remain active.</p>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button class="btn-df subtle" id="closeModalActionBtn">Cancel</button>
+                  <button class="btn-df danger" id="confirmClearHistBtn">Clear history</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'obLimit') {
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Custom data limit</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div style="display:flex;gap:8px;margin-bottom:12px;">
+                  <input type="number" min="0.1" step="0.1" class="df-input" id="obCustLimV" value="${esc(state.limV)}" style="flex:1;" />
+                  <select class="df-select" id="obCustLimU">
+                    <option value="GB" ${state.limU === 'GB' ? 'selected' : ''}>GB</option>
+                    <option value="MB" ${state.limU === 'MB' ? 'selected' : ''}>MB</option>
+                  </select>
+                </div>
+                <button class="btn-df accent" id="saveObCustLim" style="width:100%;">Apply limit</button>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'obHours') {
+          const stStr = `${String(Math.floor(state.startMin / 60)).padStart(2, '0')}:${String(state.startMin % 60).padStart(2, '0')}`;
+          const enStr = `${String(Math.floor(state.endMin / 60)).padStart(2, '0')}:${String(state.endMin % 60).padStart(2, '0')}`;
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Custom counting hours</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div class="field-row"><span>Starts at</span><input type="time" class="df-input" id="obCustSm" value="${stStr}" /></div>
+                <div class="field-row"><span>Ends at</span><input type="time" class="df-input" id="obCustEm" value="${enStr}" /></div>
+                <button class="btn-df accent" id="saveObCustHrs" style="width:100%;margin-top:12px;">Apply schedule</button>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'autoPct') {
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:16px;font-weight:750;">Auto-enable Live Notification</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <p style="font-size:12px;color:var(--df-sub);margin:0 0 10px;">Automatically turns Live Notification ON when usage hits your chosen percent.</p>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;">
+                  ${[50, 75, 100, 150, 200, 300].map(p => `
+                    <button class="btn-df ${state.autoOngoingPct === p ? 'accent' : 'subtle'}" data-pick-autopct="${p}">${p}%</button>
+                  `).join('')}
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <input type="number" min="10" max="1000" class="df-input" id="custAutoPctInput" value="${state.autoOngoingPct}" style="flex:1;" />
+                  <button class="btn-df accent" id="saveAutoPctBtn">Save</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'smartAlert') {
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div style="font-size:15px;font-weight:750;color:var(--df-bad);">High data usage detected by YouTube</div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div style="background:var(--df-bg);border:1px solid var(--df-line);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">
+                  <div style="font-weight:700;margin-bottom:3px;">1.3 MB/s · 7.8 MB in 6s</div>
+                  <div style="color:var(--df-sub);">Mobile data${state.simSlot > 0 ? ` · SIM ${state.simSlot}` : ''} · Usual baseline ~220 KB/s</div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button class="btn-df tint" id="smartAlertOkBtn">OK</button>
+                  <button class="btn-df danger" id="smartAlertStopBtn">Stop App Data</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'dayGrid') {
+          const targetKey = state.modal.target;
+          const curDay = Number(targetKey === 'cycleDay' ? state.cycleDay : state.monthStartDay);
+          const heading = targetKey === 'cycleDay' ? 'Cycle reset day' : 'Month starts on day';
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:16px;font-weight:750;">${heading}</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">Tap any day (1–28)</div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:10px;">
+                  ${Array.from({ length: 28 }, (_, i) => i + 1).map(d => {
+                    const sel = d === curDay;
+                    return `<button type="button" data-pick-day="${d}" style="height:36px;border-radius:10px;font-weight:${sel ? '750' : '600'};font-size:13px;cursor:pointer;border:1px solid ${sel ? 'var(--df-accent)' : 'var(--df-line)'};background:${sel ? 'var(--df-accent)' : 'var(--df-bg)'};color:${sel ? '#fff' : 'var(--df-text)'};">${d}</button>`;
+                  }).join('')}
+                </div>
+                <div style="font-size:11px;color:var(--df-sub);margin-bottom:10px;">Days 1–28 work across every month including February.</div>
+                <button class="btn-df subtle" id="closeModalActionBtn" style="width:100%;">Cancel</button>
+              </div>
+            </div>
+          `;
+        } else if (state.modal.type === 'privacy') {
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:16px;font-weight:750;">Your privacy</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">Built to work completely offline</div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div style="display:grid;gap:8px;margin-bottom:12px;">
+                  <div style="background:var(--df-tint);padding:10px 12px;border-radius:12px;">
+                    <div style="font-size:13px;font-weight:700;">No internet permission</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">DataFlow cannot connect to any server or upload anything.</div>
+                  </div>
+                  <div style="background:var(--df-tint);padding:10px 12px;border-radius:12px;">
+                    <div style="font-size:13px;font-weight:700;">Stays on your phone</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">History, limits, alerts, and widgets remain locally stored.</div>
+                  </div>
+                  <div style="background:var(--df-tint);padding:10px 12px;border-radius:12px;">
+                    <div style="font-size:13px;font-weight:700;">Zero ads or trackers</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">Reads byte counters only — never app content or websites.</div>
+                  </div>
+                </div>
+                <button class="btn-df accent" id="closeModalActionBtn" style="width:100%;">Done</button>
+              </div>
+            </div>
+          `;
+        }
+
+        wireModalHandlers();
+      }
+
+      function wireModalHandlers() {
+        const backdrop = document.getElementById('modalBackdrop');
+        if (backdrop) {
+          backdrop.onclick = (e) => {
+            if (e.target === backdrop) { state.modal = null; renderModal(); }
+          };
+        }
+        const closeBtn = document.getElementById('closeModalBtn');
+        if (closeBtn) closeBtn.onclick = () => { state.modal = null; renderModal(); };
+        const closeAction = document.getElementById('closeModalActionBtn');
+        if (closeAction) closeAction.onclick = () => { state.modal = null; renderModal(); };
+
+        // App modal bar clicks
+        document.querySelectorAll('[data-bar-group="appHour"]').forEach(el => {
+          el.onclick = () => {
+            state.selectedAppHourIdx = Number(el.dataset.barIdx);
+            renderModal();
+          };
+        });
+
+        const saveRenameBtn = document.getElementById('saveRenameBtn');
+        if (saveRenameBtn && state.modal?.type === 'app') {
+          saveRenameBtn.onclick = () => {
+            const uid = state.modal.uid;
+            const input = document.getElementById('renameAppInput');
+            const errEl = document.getElementById('renameErr');
+            const proposed = (input.value || '').trim();
+            if (!proposed) {
+              errEl.textContent = 'Name cannot be empty.';
+              errEl.style.display = 'block';
+              return;
+            }
+            const low = proposed.toLowerCase();
+            const collision = allEffectiveApps().some(other =>
+              other.uid !== uid &&
+              (other.name.toLowerCase() === low || other.origName.toLowerCase() === low)
+            );
+            if (collision) {
+              errEl.textContent = 'Name already taken. Choose a different name.';
+              errEl.style.display = 'block';
+              return;
+            }
+            const origApp = state.apps.find(a => a.uid === uid);
+            const curOv = { ...(state.overrides[uid] || {}) };
+            if (origApp && proposed === origApp.origName) {
+              delete curOv.name;
+            } else {
+              curOv.name = proposed;
+            }
+            if (Object.keys(curOv).length === 0) delete state.overrides[uid];
+            else state.overrides[uid] = curOv;
+            saveState();
+            showToast('App name updated');
+            render();
+            renderModal();
+          };
+        }
+
+        const saveUsageBtn = document.getElementById('saveUsageBtn');
+        if (saveUsageBtn && state.modal?.type === 'app') {
+          saveUsageBtn.onclick = () => {
+            const uid = state.modal.uid;
+            const rx = Math.max(0, Number(document.getElementById('editRxInput').value) || 0);
+            const tx = Math.max(0, Number(document.getElementById('editTxInput').value) || 0);
+            state.overrides[uid] = { ...(state.overrides[uid] || {}), rxMb: rx, txMb: tx };
+            saveState();
+            showToast('App usage updated');
+            render();
+            renderModal();
+          };
+        }
+
+        const toggleHideBtn = document.getElementById('toggleHideAppBtn');
+        if (toggleHideBtn && state.modal?.type === 'app') {
+          toggleHideBtn.onclick = () => {
+            const uid = state.modal.uid;
+            const cur = state.overrides[uid] || {};
+            const nextHidden = !cur.hidden;
+            const updated = { ...cur, hidden: nextHidden };
+            if (!updated.hidden && !updated.name && updated.rxMb == null && updated.txMb == null) {
+              delete state.overrides[uid];
+            } else {
+              state.overrides[uid] = updated;
+            }
+            if (nextHidden) state.hiddenOpen = true;
+            saveState();
+            showToast(nextHidden ? 'App moved to Hidden apps' : 'App unhidden');
+            state.modal = null;
+            render();
+          };
+        }
+
+        const resetAppBtn = document.getElementById('resetAppBtn');
+        if (resetAppBtn && state.modal?.type === 'app') {
+          resetAppBtn.onclick = () => {
+            const uid = state.modal.uid;
+            delete state.overrides[uid];
+            saveState();
+            showToast('App reset to original');
+            render();
+            renderModal();
+          };
+        }
+
+        const saveRecBtn = document.getElementById('saveRecBtn');
+        if (saveRecBtn && state.modal?.type === 'record') {
+          saveRecBtn.onclick = () => {
+            const rec = state.history.find(r => r.id === state.modal.id);
+            if (!rec) return;
+            rec.rxMb = Math.max(0, Number(document.getElementById('recRxInput').value) || 0);
+            rec.txMb = Math.max(0, Number(document.getElementById('recTxInput').value) || 0);
+            saveState();
+            state.modal = null;
+            showToast('Record updated');
+            render();
+          };
+        }
+
+        const deleteRecBtn = document.getElementById('deleteRecBtn');
+        if (deleteRecBtn && state.modal?.type === 'record') {
+          deleteRecBtn.onclick = () => {
+            state.history = state.history.filter(r => r.id !== state.modal.id);
+            state.modal = null;
+            saveState();
+            showToast('Record deleted');
+            render();
+          };
+        }
+
+        const confirmClearBtn = document.getElementById('confirmClearHistBtn');
+        if (confirmClearBtn) {
+          confirmClearBtn.onclick = () => {
+            state.history = [];
+            state.modal = null;
+            saveState();
+            showToast('History cleared');
+            render();
+          };
+        }
+
+        document.querySelectorAll('[data-unhide-uid]').forEach(btn => {
+          btn.onclick = () => {
+            const uid = Number(btn.dataset.unhideUid);
+            const cur = { ...(state.overrides[uid] || {}), hidden: false };
+            if (!cur.hidden && !cur.name && cur.rxMb == null && cur.txMb == null) delete state.overrides[uid];
+            else state.overrides[uid] = cur;
+            saveState();
+            showToast('App unhidden');
+            render();
+            renderModal();
+          };
+        });
+
+        const unhideAllBtn = document.getElementById('unhideAllBtn');
+        if (unhideAllBtn) {
+          unhideAllBtn.onclick = () => {
+            for (const uid of Object.keys(state.overrides)) {
+              const cur = { ...state.overrides[uid], hidden: false };
+              if (!cur.hidden && !cur.name && cur.rxMb == null && cur.txMb == null) delete state.overrides[uid];
+              else state.overrides[uid] = cur;
+            }
+            saveState();
+            state.modal = null;
+            showToast('All hidden apps unhidden');
+            render();
+          };
+        }
+
+        const saveObLim = document.getElementById('saveObCustLim');
+        if (saveObLim) {
+          saveObLim.onclick = () => {
+            const v = Math.max(0.1, Number(document.getElementById('obCustLimV').value) || 2);
+            const u = document.getElementById('obCustLimU').value;
+            state.limV = v;
+            state.limU = u;
+            state.modal = null;
+            saveState();
+            render();
+          };
+        }
+
+        const saveObHrs = document.getElementById('saveObCustHrs');
+        if (saveObHrs) {
+          saveObHrs.onclick = () => {
+            const [sh, sm] = document.getElementById('obCustSm').value.split(':').map(Number);
+            const [eh, em] = document.getElementById('obCustEm').value.split(':').map(Number);
+            state.startMin = sh * 60 + sm;
+            state.endMin = eh * 60 + em;
+            state.modal = null;
+            saveState();
+            render();
+          };
+        }
+
+        document.querySelectorAll('[data-pick-autopct]').forEach(el => {
+          el.onclick = () => {
+            state.autoOngoingPct = Number(el.dataset.pickAutopct);
+            state.modal = null;
+            saveState();
+            showToast(`Auto-enable threshold set to ${state.autoOngoingPct}%`);
+            render();
+          };
+        });
+        const saveAutoPct = document.getElementById('saveAutoPctBtn');
+        if (saveAutoPct) {
+          saveAutoPct.onclick = () => {
+            const v = Math.max(10, Math.min(1000, Math.round(Number(document.getElementById('custAutoPctInput').value) || 100)));
+            state.autoOngoingPct = v;
+            state.modal = null;
+            saveState();
+            showToast(`Auto-enable threshold set to ${v}%`);
+            render();
+          };
+        }
+        const smartOkBtn = document.getElementById('smartAlertOkBtn');
+        if (smartOkBtn) {
+          smartOkBtn.onclick = () => {
+            state.smartLearnedApps = Number(state.smartLearnedApps || 0) + 1;
+            state.modal = null;
+            saveState();
+            showToast('Learned: YouTube threshold widened & cooled down');
+            render();
+          };
+        }
+        const smartStopBtn = document.getElementById('smartAlertStopBtn');
+        if (smartStopBtn) {
+          smartStopBtn.onclick = () => {
+            state.modal = null;
+            showToast('Opens Android App Info / Mobile Data settings for YouTube');
+            render();
+          };
+        }
+
+        document.querySelectorAll('[data-pick-day]').forEach(el => {
+          el.onclick = () => {
+            const d = Number(el.dataset.pickDay);
+            if (state.modal?.target === 'cycleDay') {
+              state.cycleDay = d;
+              showToast(`Cycle resets on day ${d}`);
+            } else {
+              state.monthStartDay = d;
+              state.selectedMonthIdx = null;
+              showToast(`Month starts on day ${d}`);
+            }
+            state.modal = null;
+            saveState();
+            render();
+          };
+        });
+      }
+
+      function wireHandlers() {
+        if (!state.onboarded) {
+          document.getElementById('obSkip').onclick = () => { state.onboarded = true; saveState(); render(); };
+          const prev = document.getElementById('obPrev');
+          if (prev) prev.onclick = () => { state.onboardPage--; render(); };
+          document.getElementById('obNext').onclick = () => {
+            if (state.onboardPage < 3) state.onboardPage++;
+            else state.onboarded = true;
+            saveState();
+            render();
+          };
+          const dm = document.getElementById('obModeDaily');
+          if (dm) dm.onclick = () => { state.mode = 0; if (state.limV >= 10 && state.limU === 'GB') state.limV = 2; render(); };
+          const mm = document.getElementById('obModeMonthly');
+          if (mm) mm.onclick = () => { state.mode = 1; if (state.limV < 10 || state.limU === 'MB') { state.limV = 30; state.limU = 'GB'; } render(); };
+          document.querySelectorAll('[data-ob-lim]').forEach(el => {
+            el.onclick = () => { state.limV = Number(el.dataset.obLim); state.limU = el.dataset.obUnit; saveState(); render(); };
+          });
+          const cl = document.getElementById('obCustomLimitBtn');
+          if (cl) cl.onclick = () => { state.modal = { type: 'obLimit' }; renderModal(); };
+          document.querySelectorAll('[data-ob-sm]').forEach(el => {
+            el.onclick = () => { state.startMin = Number(el.dataset.obSm); state.endMin = Number(el.dataset.obEm); saveState(); render(); };
+          });
+          const ch = document.getElementById('obCustomHoursBtn');
+          if (ch) ch.onclick = () => { state.modal = { type: 'obHours' }; renderModal(); };
+          document.querySelectorAll('[data-ob-cday]').forEach(el => {
+            el.onclick = () => { state.cycleDay = Number(el.dataset.obCday); saveState(); render(); };
+          });
+          const ua = document.getElementById('obToggleUa');
+          if (ua) ua.onclick = () => { state.usageAccess = !state.usageAccess; saveState(); render(); };
+          const nt = document.getElementById('obToggleNotif');
+          if (nt) nt.onclick = () => { state.notif = !state.notif; saveState(); render(); };
+          return;
+        }
+
+        if (state.tab === 'home') {
+          document.getElementById('btnRefresh').onclick = () => {
+            const first = state.apps[0];
+            const ov = state.overrides[first.uid] || {};
+            if (ov.rxMb == null) {
+              first.rxMb = Number((first.rxMb + 1.4).toFixed(1));
+            }
+            saveState();
+            showToast('Usage refreshed');
+            render();
+          };
+          document.getElementById('moreInfoToggle').onclick = () => {
+            state.moreInfoOpen = !state.moreInfoOpen;
+            render();
+          };
+        }
+
+        if (state.tab === 'apps') {
+          document.querySelectorAll('[data-net]').forEach(b => {
+            b.onclick = () => { state.netType = b.dataset.net; saveState(); render(); };
+          });
+          document.querySelectorAll('[data-period]').forEach(b => {
+            b.onclick = () => { state.appPeriod = Number(b.dataset.period); saveState(); render(); };
+          });
+          const minBtn = document.getElementById('cycleMinKbBtn');
+          if (minBtn) minBtn.onclick = () => {
+            state.minKb = state.minKb === 100 ? 1024 : (state.minKb === 1024 ? 0 : 100);
+            saveState(); render();
+          };
+          const searchEl = document.getElementById('appSearchInput');
+          searchEl.oninput = () => {
+            const pos = searchEl.selectionStart;
+            state.appSearch = searchEl.value;
+            render();
+            const again = document.getElementById('appSearchInput');
+            if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+          };
+          document.querySelectorAll('[data-app-uid]').forEach(el => {
+            el.onclick = () => {
+              state.selectedAppHourIdx = null;
+              state.modal = { type: 'app', uid: Number(el.dataset.appUid) };
+              renderModal();
+            };
+          });
+          const hidBtn = document.getElementById('toggleHiddenBtn');
+          if (hidBtn) hidBtn.onclick = () => { state.hiddenOpen = !state.hiddenOpen; saveState(); render(); };
+        }
+
+        if (state.tab === 'analytics') {
+          document.querySelectorAll('[data-net]').forEach(b => {
+            b.onclick = () => { state.netType = b.dataset.net; saveState(); render(); };
+          });
+          document.querySelectorAll('[data-bar-group]').forEach(el => {
+            el.onclick = () => {
+              const g = el.dataset.barGroup;
+              const idx = Number(el.dataset.barIdx);
+              if (g === 'recent') state.selectedRecentIdx = idx;
+              else if (g === 'month') state.selectedMonthIdx = idx;
+              else if (g === 'hour') state.selectedHourIdx = idx;
+              render();
+            };
+          });
+          const openBtn = document.getElementById('openRecordFromChart');
+          if (openBtn) {
+            openBtn.onclick = () => {
+              state.modal = { type: 'record', id: openBtn.dataset.recId };
+              renderModal();
+            };
+          }
+        }
+
+        if (state.tab === 'history') {
+          document.querySelectorAll('[data-record-id]').forEach(el => {
+            el.onclick = () => {
+              state.modal = { type: 'record', id: el.dataset.recordId };
+              renderModal();
+            };
+          });
+        }
+
+        if (state.tab === 'settings') {
+          document.getElementById('setLimV').onchange = (e) => {
+            state.limV = Math.max(0.1, Number(e.target.value) || 2);
+            saveState(); render();
+          };
+          document.getElementById('setLimU').onchange = (e) => {
+            state.limU = e.target.value;
+            saveState(); render();
+          };
+          document.querySelectorAll('[data-mode]').forEach(b => {
+            b.onclick = () => { state.mode = Number(b.dataset.mode); saveState(); render(); };
+          });
+          const stInput = document.getElementById('setStartTime');
+          if (stInput) stInput.onchange = () => {
+            const [h, m] = stInput.value.split(':').map(Number);
+            state.startMin = h * 60 + m; saveState(); render();
+          };
+          const enInput = document.getElementById('setEndTime');
+          if (enInput) enInput.onchange = () => {
+            const [h, m] = enInput.value.split(':').map(Number);
+            state.endMin = h * 60 + m; saveState(); render();
+          };
+          const cdBtn = document.getElementById('btnPickCycleDay');
+          if (cdBtn) cdBtn.onclick = () => { state.modal = { type: 'dayGrid', target: 'cycleDay' }; renderModal(); };
+          const mdBtn = document.getElementById('btnPickMonthDay');
+          if (mdBtn) mdBtn.onclick = () => { state.modal = { type: 'dayGrid', target: 'monthStartDay' }; renderModal(); };
+          document.getElementById('toggleWeekend').onclick = () => {
+            state.weekendOn = !state.weekendOn; saveState(); render();
+          };
+          document.getElementById('toggleRollover').onclick = () => {
+            state.rolloverOn = !state.rolloverOn; saveState(); render();
+          };
+          const sw2 = document.getElementById('toggleSecondWin');
+          if (sw2) sw2.onclick = () => {
+            state.secondWinOn = !state.secondWinOn; saveState(); render();
+          };
+          document.getElementById('btnManageHidden').onclick = () => {
+            state.modal = { type: 'hiddenApps' }; renderModal();
+          };
+          document.getElementById('btnResetApps').onclick = () => {
+            state.overrides = {}; saveState(); showToast('All app customizations reset'); render();
+          };
+          document.querySelectorAll('[data-sim]').forEach(b => {
+            b.onclick = () => { state.simSlot = Number(b.dataset.sim); saveState(); render(); };
+          });
+          document.querySelectorAll('[data-theme]').forEach(b => {
+            b.onclick = () => { state.theme = b.dataset.theme; saveState(); render(); };
+          });
+          document.querySelectorAll('[data-base]').forEach(b => {
+            b.onclick = () => { state.base = Number(b.dataset.base); saveState(); render(); };
+          });
+          document.getElementById('toggleUsageAccess').onclick = () => {
+            state.usageAccess = !state.usageAccess; saveState(); render();
+          };
+          document.getElementById('toggleOngoing').onclick = () => {
+            state.ongoingNotif = !state.ongoingNotif; saveState(); render();
+          };
+          const autoBtn = document.getElementById('btnAutoOngoingPct');
+          if (autoBtn) autoBtn.onclick = () => {
+            state.modal = { type: 'autoPct' }; renderModal();
+          };
+          const autoTog = document.getElementById('toggleAutoOngoing');
+          if (autoTog) autoTog.onclick = () => {
+            state.autoOngoingOn = !state.autoOngoingOn; saveState(); render();
+          };
+          const smartTog = document.getElementById('toggleSmartDetect');
+          if (smartTog) smartTog.onclick = () => {
+            state.smartDetectOn = !state.smartDetectOn; saveState(); render();
+          };
+          document.querySelectorAll('[data-smart-sens]').forEach(b => {
+            b.onclick = () => { state.smartDetectSens = b.dataset.smartSens; saveState(); render(); };
+          });
+          const resetSmart = document.getElementById('btnResetSmartLearned');
+          if (resetSmart) resetSmart.onclick = () => {
+            state.smartLearnedApps = 0; saveState(); showToast('Learned baselines cleared'); render();
+          };
+          const testSmart = document.getElementById('btnTestSmartAlert');
+          if (testSmart) testSmart.onclick = () => {
+            if (state.netType === 'wifi') {
+              showToast('Wi-Fi active — Smart Detection excludes Wi-Fi');
+            } else {
+              state.modal = { type: 'smartAlert' }; renderModal();
+            }
+          };
+          document.getElementById('toggleNotif').onclick = () => {
+            state.notif = !state.notif; saveState(); render();
+          };
+          document.querySelectorAll('[data-thr-idx]').forEach(b => {
+            b.onclick = () => {
+              const i = Number(b.dataset.thrIdx);
+              state.thresholds[i].on = !state.thresholds[i].on;
+              saveState(); render();
+            };
+          });
+          document.getElementById('btnCompare').onclick = () => {
+            state.modal = { type: 'compare' }; renderModal();
+          };
+          document.getElementById('btnExportCsv').onclick = () => {
+            const rows = ['date,window,download_mb,upload_mb,total_mb'].concat(
+              state.history.map(r => `${r.dateIso},"${r.windowLabel}",${r.rxMb},${r.txMb},${(r.rxMb + r.txMb).toFixed(1)}`)
+            );
+            downloadText('dataflow-history.csv', rows.join('\n'), 'text/csv');
+            showToast('CSV exported');
+          };
+          document.getElementById('btnBackupJson').onclick = () => {
+            const payload = JSON.stringify({
+              lim_v: state.limV,
+              lim_u: state.limU,
+              mode: state.mode,
+              sm: state.startMin,
+              em: state.endMin,
+              cday: state.cycleDay,
+              mday: state.monthStartDay,
+              base: state.base,
+              theme: state.theme,
+              app_ov: state.overrides,
+              history: state.history,
+            }, null, 2);
+            downloadText('dataflow-backup.json', payload, 'application/json');
+            showToast('JSON backup downloaded');
+          };
+          document.getElementById('restoreJsonInput').onchange = (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const j = JSON.parse(String(reader.result));
+                if (j.lim_v != null) state.limV = Number(j.lim_v);
+                if (j.lim_u) state.limU = j.lim_u;
+                if (j.mode != null) state.mode = Number(j.mode);
+                if (j.sm != null) state.startMin = Number(j.sm);
+                if (j.em != null) state.endMin = Number(j.em);
+                if (j.cday != null) state.cycleDay = Number(j.cday);
+                if (j.mday != null) state.monthStartDay = Number(j.mday);
+                if (j.base != null) state.base = Number(j.base);
+                if (j.theme) state.theme = j.theme;
+                if (j.app_ov) state.overrides = j.app_ov;
+                if (Array.isArray(j.history)) state.history = j.history;
+                saveState();
+                showToast('Backup restored');
+                render();
+              } catch {
+                showToast('Invalid JSON backup');
+              }
+            };
+            reader.readAsText(file);
+          };
+          document.getElementById('btnClearHist').onclick = () => {
+            state.modal = { type: 'confirmClear' }; renderModal();
+          };
+          document.getElementById('btnResetDemo').onclick = () => {
+            state = defaultState();
+            saveState();
+            showToast('Preview data reset');
+            render();
+          };
+          document.getElementById('btnShowOnboarding').onclick = () => {
+            state.onboarded = false;
+            state.onboardPage = 0;
+            render();
+          };
+          const privBtn = document.getElementById('btnPrivacy');
+          if (privBtn) privBtn.onclick = () => {
+            state.modal = { type: 'privacy' }; renderModal();
+          };
+        }
+      }
+
+      function downloadText(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function renderWidgetShowcase() {
+        const ctrl = document.getElementById('widgetControls');
+        const box = document.getElementById('widgetShowcase');
+        if (!ctrl || !box) return;
+        ctrl.innerHTML = `
+          <button type="button" class="w-chip ${state.wTheme === 'dark' ? 'active' : ''}" data-wt="dark">Nothing Dark</button>
+          <button type="button" class="w-chip ${state.wTheme === 'light' ? 'active' : ''}" data-wt="light">Pixel Light</button>
+          <button type="button" class="w-chip ${state.wTheme === 'trans-dark' ? 'active' : ''}" data-wt="trans-dark">Glass</button>
+          <button type="button" class="w-chip ${state.wAccent === '#3db2ff' ? 'active' : ''}" data-wa="#3db2ff">Blue</button>
+          <button type="button" class="w-chip ${state.wAccent === '#2fd6a0' ? 'active' : ''}" data-wa="#2fd6a0">Emerald</button>
+          <button type="button" class="w-chip ${state.wAccent === '#ff453a' ? 'active' : ''}" data-wa="#ff453a">Nothing Red</button>
+          <button type="button" class="w-chip ${state.wPrivacy ? 'active' : ''}" id="wPrivBtn">${state.wPrivacy ? 'Numbers: Hidden' : 'Hide Numbers'}</button>
+        `;
+        const cw = currentWindowUsage();
+        const lim = limitMb();
+        const pct = Math.round((cw.totalMb / lim) * 100);
+        const rem = Math.max(0, lim - cw.totalMb);
+        const hide = state.wPrivacy;
+        const val = (mb) => hide ? '••••' : fmtMb(mb);
+        const acc = state.wAccent;
+        const surfCls = state.wTheme === 'light' ? 'light' : (state.wTheme === 'trans-dark' ? 'trans-dark' : '');
+        const trackBg = state.wTheme === 'light' ? '#e2e8f0' : '#242b38';
+        const recent = state.history.slice(0, 7).reverse();
+        const yday = state.history[0] ? (state.history[0].rxMb + state.history[0].txMb) : 0;
+        const avg = state.history.length ? state.history.slice(0, 7).reduce((s, r) => s + r.rxMb + r.txMb, 0) / Math.min(7, state.history.length) : 0;
+        const maxBar = Math.max(lim, ...recent.map(r => r.rxMb + r.txMb), 1);
+        const ringR = 21;
+        const ringC = 2 * Math.PI * ringR;
+        const ringOff = ringC * (1 - Math.min(1, pct / 100));
+
+        box.innerHTML = `
+          <div class="widget-stack ${state.wTheme === 'light' ? 'wallpaper-light' : ''}">
+            <!-- Widget 1: Live Data Usage Dashboard (4x2) -->
+            <div class="w-surface ${surfCls}">
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;letter-spacing:0.06em;">
+                <span class="w-muted">DATAFLOW</span>
+                <span class="w-pill" style="padding:2px 7px;color:${acc};">${state.mode === 0 ? 'DAILY' : 'MONTHLY'}</span>
+                <span class="w-muted">Updated now</span>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                <div>
+                  <div style="display:flex;align-items:baseline;gap:6px;">
+                    <span style="font-size:21px;font-weight:800;">${val(cw.totalMb)}</span>
+                    <span class="w-muted" style="font-size:11px;">of ${hide ? '••••' : `${state.limV} ${state.limU}`}</span>
+                  </div>
+                  <div style="font-size:11px;font-weight:700;color:${pct >= 100 ? '#ff5a5f' : '#2fd6a0'};">${val(rem)} left · ${pct}%</div>
+                </div>
+                <svg width="52" height="52" viewBox="0 0 52 52">
+                  <circle cx="26" cy="26" r="${ringR}" stroke="${trackBg}" stroke-width="5" fill="none" />
+                  <circle cx="26" cy="26" r="${ringR}" stroke="${acc}" stroke-width="5" stroke-linecap="round" fill="none"
+                    transform="rotate(-90 26 26)" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOff.toFixed(1)}" />
+                  <text x="26" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${Math.min(pct, 999)}%</text>
+                </svg>
+              </div>
+              <div style="height:6px;border-radius:99px;background:${trackBg};margin:8px 0;overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:${acc};border-radius:99px;"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:10.5px;">
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">DOWNLOAD</div><strong>${val(cw.rxMb)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">UPLOAD</div><strong>${val(cw.txMb)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">RESET</div><strong style="color:${acc};">${state.mode === 0 ? '9h left' : '12d left'}</strong></div>
+              </div>
+            </div>
+
+            <!-- Widget 2: Compact Data Usage (2x1) -->
+            <div class="w-surface ${surfCls}" style="max-width:215px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;">
+                <span class="w-muted" style="letter-spacing:0.06em;">DATAFLOW</span>
+                <span class="w-pill" style="padding:2px 6px;color:${acc};">${pct}%</span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;margin:5px 0 6px;">
+                <strong style="font-size:16px;">${val(cw.totalMb)}</strong>
+                <span class="w-muted" style="font-size:10.5px;">${val(rem)} left</span>
+              </div>
+              <div style="height:6px;border-radius:99px;background:${trackBg};overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:${acc};border-radius:99px;"></div>
+              </div>
+            </div>
+
+            <!-- Widget 3: Daily Usage Statistics (4x2) -->
+            <div class="w-surface ${surfCls}">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span class="w-muted" style="font-size:10px;font-weight:700;letter-spacing:0.06em;">DAILY USAGE · 7 DAYS</span>
+                <span style="font-size:14px;font-weight:800;">${val(cw.totalMb)} <span class="w-muted" style="font-size:10.5px;font-weight:500;">today</span></span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:52px;margin:10px 0 8px;">
+                ${recent.map((r, i) => {
+                  const t = r.rxMb + r.txMb;
+                  const h = Math.max(10, Math.round((t / maxBar) * 100));
+                  const isOver = t > lim;
+                  return `<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
+                    <div style="width:12px;height:${h}%;border-radius:4px;background:${isOver ? '#ff5a5f' : acc};opacity:${i === recent.length - 1 ? 1 : 0.72};"></div>
+                  </div>`;
+                }).join('')}
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:10.5px;">
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">YESTERDAY</div><strong>${val(yday)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">7D AVG</div><strong>${val(avg)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">TARGET</div><strong style="color:${acc};">${hide ? '••••' : `${state.limV} ${state.limU}`}</strong></div>
+              </div>
+            </div>
+          </div>
+        `;
+        ctrl.querySelectorAll('[data-wt]').forEach(b => {
+          b.onclick = () => { state.wTheme = b.dataset.wt; saveState(); renderWidgetShowcase(); };
+        });
+        ctrl.querySelectorAll('[data-wa]').forEach(b => {
+          b.onclick = () => { state.wAccent = b.dataset.wa; saveState(); renderWidgetShowcase(); };
+        });
+        const priv = document.getElementById('wPrivBtn');
+        if (priv) priv.onclick = () => { state.wPrivacy = !state.wPrivacy; saveState(); renderWidgetShowcase(); };
+      }
+
+      function render() {
+        applyTheme();
+        renderNav();
+        renderWidgetShowcase();
+        const c = document.getElementById('appContent');
+        if (!state.onboarded) {
+          c.innerHTML = renderOnboarding();
+        } else if (state.tab === 'home') {
+          c.innerHTML = renderHome();
+        } else if (state.tab === 'apps') {
+          c.innerHTML = renderApps();
+        } else if (state.tab === 'analytics') {
+          c.innerHTML = renderAnalytics();
+        } else if (state.tab === 'history') {
+          c.innerHTML = renderHistory();
+        } else {
+          c.innerHTML = renderSettings();
+        }
+        wireHandlers();
+        renderModal();
+      }
+
+      function fmtFileSize(bytes) {
+        if (!bytes) return '';
+        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        return Math.round(bytes / 1024) + ' KB';
+      }
+
+      function setDlStatus(msg, isError) {
+        const el = document.getElementById('dlStatus');
+        if (!el) return;
+        el.style.display = 'block';
+        el.style.background = isError ? 'rgba(208, 47, 47, 0.12)' : 'var(--shell-good-bg)';
+        el.style.color = isError ? '#b91c1c' : 'var(--shell-good)';
+        el.textContent = msg;
+      }
+
+      let artifactMeta = { zipSize: 0, apkSize: 0, apkZipSize: 0 };
+
+      function base64ToBytes(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      async function downloadJsonBundle(apiUrl, sizeElId) {
+        const sizeEl = document.getElementById(sizeElId);
+        const origLabel = sizeEl ? sizeEl.textContent : '';
+        try {
+          if (sizeEl) sizeEl.textContent = 'Downloading...';
+          setDlStatus('Fetching verified bundle from server...', false);
+          const res = await fetch(apiUrl, { credentials: 'include', cache: 'no-store' });
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          if (!ct.includes('application/json')) {
+            throw new Error(`Unexpected response type (${ct || 'unknown'}). Try Method 3 (New Tab).`);
+          }
+          const data = await res.json();
+          if (!data || !data.base64) {
+            throw new Error('Missing bundle payload');
+          }
+          const bytes = base64ToBytes(data.base64);
+          const isPk = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+          if (!isPk || bytes.length !== data.size || bytes.length < 50000) {
+            throw new Error(`Archive check failed (${bytes.length} vs ${data.size} bytes)`);
+          }
+          const blob = new Blob([bytes], { type: data.mime || 'application/octet-stream' });
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = data.filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+          setDlStatus(`Verified & saved ${data.filename}: ${bytes.length.toLocaleString()} bytes (SHA-256: ${String(data.sha256 || '').slice(0, 12)}…)`, false);
+        } catch (err) {
+          setDlStatus(`Download failed: ${err && err.message ? err.message : 'Unknown error'}. Try Method 1 or Method 3.`, true);
+        } finally {
+          if (sizeEl) sizeEl.textContent = origLabel;
+        }
+      }
+
+      document.getElementById('dlApkZipBtn').onclick = () => {
+        downloadJsonBundle('/api/bundle/apk-zip', 'apk-zip-size');
+      };
+
+      document.getElementById('dlApkBtn').onclick = () => {
+        downloadJsonBundle('/api/bundle/apk', 'apk-size');
+      };
+
+      document.getElementById('dlZipBtn').onclick = () => {
+        downloadJsonBundle('/api/bundle/project-zip', 'zip-size');
+      };
+
+      fetch('/api/artifacts', { credentials: 'include', cache: 'no-store' })
+        .then(r => r.json())
+        .then(info => {
+          artifactMeta = info;
+          const z = document.getElementById('zip-size');
+          const a = document.getElementById('apk-size');
+          const az = document.getElementById('apk-zip-size');
+          if (z) z.textContent = info.zipAvailable ? `${fmtFileSize(info.zipSize)} (${info.zipSize.toLocaleString()} B)` : 'Unavailable';
+          if (a) a.textContent = info.apkAvailable ? `${fmtFileSize(info.apkSize)} (${info.apkSize.toLocaleString()} B)` : 'Unavailable';
+          if (az) az.textContent = info.apkZipAvailable ? `${fmtFileSize(info.apkZipSize)} (${info.apkZipSize.toLocaleString()} B)` : 'Unavailable';
+        })
+        .catch(() => {});
+
+      render();
+    })();
+  </script>
+</body>
+</html>

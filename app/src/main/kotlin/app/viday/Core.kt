@@ -93,11 +93,67 @@ object P {
     fun monthStartDay(c: Context): Int = sp(c).getInt("mday", 1).coerceIn(1, 28)
     fun notif(c: Context): Boolean = sp(c).getBoolean("notif", false)
     fun ongoingNotif(c: Context): Boolean = sp(c).getBoolean("ongoing", false)
+    fun autoOngoingOn(c: Context): Boolean = sp(c).getBoolean("auto_ongoing_on", false)
+    fun autoOngoingPct(c: Context): Int = sp(c).getInt("auto_ongoing_pct", 100).coerceIn(10, 1000)
+    fun autoOngoingWinStart(c: Context): Long = sp(c).getLong("auto_ongoing_win", 0L)
+
+    fun setAutoOngoingActive(c: Context, winStart: Long) {
+        sp(c).edit().putLong("auto_ongoing_win", winStart).apply()
+    }
+
+    fun clearAutoOngoingActive(c: Context) {
+        if (sp(c).getLong("auto_ongoing_win", 0L) != 0L) {
+            sp(c).edit().putLong("auto_ongoing_win", 0L).apply()
+        }
+    }
+
+    /** Evaluates auto-enable trigger on current window and resets automatically when next cycle starts. */
+    fun evaluateAutoOngoing(c: Context, win: Win?, pctUsed: Int) {
+        val curWinStart = win?.s ?: 0L
+        val activeWin = autoOngoingWinStart(c)
+        if (activeWin != 0L && (curWinStart == 0L || activeWin != curWinStart)) {
+            clearAutoOngoingActive(c)
+        }
+        val suppressedWin = sp(c).getLong("auto_ongoing_sup_win", 0L)
+        if (suppressedWin != 0L && curWinStart != 0L && suppressedWin != curWinStart) {
+            sp(c).edit().putLong("auto_ongoing_sup_win", 0L).apply()
+        }
+        if (autoOngoingOn(c) && curWinStart != 0L && pctUsed >= autoOngoingPct(c)) {
+            if (sp(c).getLong("auto_ongoing_sup_win", 0L) != curWinStart) {
+                setAutoOngoingActive(c, curWinStart)
+            }
+        }
+    }
+
+    fun isOngoingActive(c: Context, now: Long = System.currentTimeMillis()): Boolean {
+        if (ongoingNotif(c)) return true
+        if (!autoOngoingOn(c)) return false
+        val activeWin = autoOngoingWinStart(c)
+        if (activeWin == 0L) return false
+        val curWin = Cycle.containing(c, now)?.s ?: 0L
+        if (curWin != activeWin) {
+            clearAutoOngoingActive(c)
+            return false
+        }
+        return true
+    }
+
+    fun suppressAutoOngoingForCurrentWindow(c: Context, now: Long = System.currentTimeMillis()) {
+        val curWin = Cycle.containing(c, now)?.s ?: 0L
+        sp(c).edit()
+            .putLong("auto_ongoing_win", 0L)
+            .putLong("auto_ongoing_sup_win", curWin)
+            .apply()
+    }
+
+    fun smartDetectOn(c: Context): Boolean = sp(c).getBoolean("smart_detect_on", false)
+    fun smartDetectSensitivity(c: Context): Int = sp(c).getInt("smart_detect_sens", 1).coerceIn(0, 2)
 
     /** 0 = Combined (All SIMs), 1 = SIM 1, 2 = SIM 2 */
     fun simSlot(c: Context): Int = sp(c).getInt("sim_slot", 0).coerceIn(0, 2)
 
-    /** App usage list preferences: sort (0=Total, 1=Bg, 2=Fg, 3=Name), minKb threshold (0, 100, 1024). */
+    /** App usage filters: period (0=Today, 1=Yesterday, 2=Day before yesterday, 3=This month, 4=Previous month), minKb threshold. */
+    fun appPeriod(c: Context): Int = sp(c).getInt("app_period", 0).coerceIn(0, 4)
     fun appSort(c: Context): Int = sp(c).getInt("app_sort", 0).coerceIn(0, 3)
     fun appMinKb(c: Context): Int = sp(c).getInt("min_kb", 100).coerceAtLeast(0)
 
@@ -226,20 +282,71 @@ object Cycle {
         return Win(at(start, 0), at(end, 0))
     }
 
-    /** Each LocalDate within the custom "This month" period. */
-    fun monthDays(c: Context, now: Long): List<LocalDate> {
+    /** Custom "Previous month" period [s, e) strictly preceding monthRange(c, now). */
+    fun previousMonthRange(c: Context, now: Long): Win {
         val mday = P.monthStartDay(c)
         val d = dateOf(now)
         var ym = YearMonth.from(d)
         if (d.dayOfMonth < mday) ym = ym.minusMonths(1)
-        var cur = ym.atDay(mday)
-        val end = ym.plusMonths(1).atDay(mday)
+        val prevYm = ym.minusMonths(1)
+        val start = prevYm.atDay(mday)
+        val end = ym.atDay(mday)
+        return Win(at(start, 0), at(end, 0))
+    }
+
+    /** Each LocalDate within the custom "This month" period. */
+    fun monthDays(c: Context, now: Long): List<LocalDate> =
+        daysInRange(monthRange(c, now))
+
+    /** Each LocalDate covered by a multi-day period [w.s, w.e). */
+    fun daysInRange(w: Win): List<LocalDate> {
+        var cur = dateOf(w.s)
+        val endDate = dateOf((w.e - 1L).coerceAtLeast(w.s))
         val out = ArrayList<LocalDate>()
-        while (cur.isBefore(end) && out.size < 35) {
+        while (!cur.isAfter(endDate) && out.size < 35) {
             out.add(cur)
             cur = cur.plusDays(1)
         }
         return out
+    }
+
+    /** Resolves configured schedule windows for Today (0), Yesterday (1), or Day before yesterday (2). */
+    fun appDayWindows(c: Context, daysAgo: Int, now: Long): List<Win> {
+        if (daysAgo <= 0) {
+            if (P.mode(c) == 0) {
+                val cur = containing(c, now) ?: return emptyList()
+                val curDate = dateOf(cur.s)
+                return dailyWindows(c, curDate).filter { it.s <= now }
+            }
+            val d = dateOf(now)
+            val span = dailySpan(d, P.startMin(c), P.endMin(c), 0)
+            val targetDate = if (now < span.s) d.minusDays(1) else d
+            return dailyWindows(c, targetDate).filter { it.s <= now }
+        }
+        val baseDate = if (P.mode(c) == 0) {
+            containing(c, now)?.let { dateOf(it.s) } ?: run {
+                val d = dateOf(now)
+                if (now >= at(d, P.startMin(c))) d else d.minusDays(1)
+            }
+        } else {
+            val d = dateOf(now)
+            if (now >= at(d, P.startMin(c))) d else d.minusDays(1)
+        }
+        return dailyWindows(c, baseDate.minusDays(daysAgo.toLong()))
+    }
+
+    /** Resolves the summary Win representing an App Usage period tab (0..4). */
+    fun appPeriodRange(c: Context, period: Int, now: Long): Win? = when (period) {
+        1, 2 -> {
+            val wins = appDayWindows(c, period, now)
+            if (wins.isEmpty()) null else Win(wins.minOf { it.s }, wins.maxOf { it.e })
+        }
+        3 -> monthRange(c, now)
+        4 -> previousMonthRange(c, now)
+        else -> {
+            val cur = containing(c, now)
+            if (cur != null) cur else null
+        }
     }
 
     fun dateOf(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone()).toLocalDate()
