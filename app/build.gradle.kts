@@ -40,6 +40,10 @@ android {
     namespace = "app.viday"
     compileSdk = 36
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "app.viday"
         minSdk = 26
