@@ -196,6 +196,7 @@ object SmartMonitorController {
         baselines = SmartUsageStore.loadAll(ctx)
     }
 
+    @SuppressLint("MissingPermission")
     private fun activeSimBadge(ctx: Context): Int {
         val userSlot = P.simSlot(ctx)
         if (userSlot > 0) return userSlot
@@ -204,7 +205,6 @@ object SmartMonitorController {
                 val subId = SubscriptionManager.getDefaultDataSubscriptionId()
                 if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
                     val sm = ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
-                    @SuppressLint("MissingPermission")
                     val slotIdx = sm?.getActiveSubscriptionInfo(subId)?.simSlotIndex ?: -1
                     if (slotIdx >= 0) return slotIdx + 1
                 }

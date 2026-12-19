@@ -48,10 +48,23 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run JVM unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace --console=plain
+        run: |
+          set -o pipefail
+          mkdir -p app/build/reports
+          ./gradlew testDebugUnitTest --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-test.log || {
+            echo "::error::$(grep -E '^e: |FAILURE:|What went wrong:|Compilation error|FAILED$' app/build/reports/gradle-test.log | head -n 20 | tr '\n' ' ' | cut -c1-900)"
+            tail -n 30 app/build/reports/gradle-test.log | while IFS= read -r ln; do echo "::warning::$ln"; done
+            exit 1
+          }
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace --console=plain
+        run: |
+          set -o pipefail
+          mkdir -p app/build/reports
+          ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-debug.log || {
+            echo "::error::$(grep -E '^e: |FAILURE:|What went wrong:|AAPT|Compilation error' app/build/reports/gradle-debug.log | head -n 20 | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          }
 
       - name: Run Android Lint
         continue-on-error: true

@@ -400,6 +400,7 @@ class MainActivity : Activity() {
         Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM, h:mm a"))
     private fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
     private fun dateLabel(ms: Long): String = dateOf(ms).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy"))
+    private fun dayLabel(ms: Long): String = dateOf(ms).format(DateTimeFormatter.ofPattern("d MMM"))
 
     private fun ver(): String =
         try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
