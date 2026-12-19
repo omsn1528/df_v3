@@ -232,6 +232,52 @@ object P {
         s.edit().putString("ipc_nonce", token).apply()
         return token
     }
+
+    fun saveUsageSnapshot(c: Context, u: Usage) {
+        val w = u.win ?: return
+        if (!u.ok) return
+        val j = JSONObject()
+        j.put("ws", w.s)
+        j.put("we", w.e)
+        j.put("slot", w.slot)
+        j.put("sim", simSlot(c))
+        j.put("rx", u.rx)
+        j.put("tx", u.tx)
+        j.put("src", u.src)
+        j.put("fl", u.flags)
+        j.put("unc", u.unc)
+        j.put("at", u.at)
+        sp(c).edit().putString("ui_snap", j.toString()).apply()
+    }
+
+    fun clearUsageSnapshot(c: Context) {
+        sp(c).edit().remove("ui_snap").apply()
+    }
+
+    fun loadUsageSnapshot(c: Context, now: Long = System.currentTimeMillis()): Usage? {
+        val raw = sp(c).getString("ui_snap", null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            val ws = j.getLong("ws")
+            val we = j.getLong("we")
+            if (j.optInt("sim", 0) != simSlot(c)) return null
+            val cur = Cycle.containing(c, now)
+            if (cur == null || cur.s != ws) return null
+            Usage(
+                win = Win(ws, we, j.optInt("slot", 0)),
+                rx = j.optLong("rx", 0L),
+                tx = j.optLong("tx", 0L),
+                src = j.optInt("src", 0),
+                flags = j.optInt("fl", 0),
+                unc = j.optLong("unc", 0L),
+                apps = emptyList(),
+                ok = true,
+                at = j.optLong("at", now)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 }
 
 fun fmt(c: Context, bytes: Long, hidden: Boolean = false): String =

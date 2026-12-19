@@ -54,6 +54,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 class AInfo(val name: String, val icon: Drawable?, val pkg: String? = null)
 
@@ -127,6 +129,22 @@ class MainActivity : Activity() {
     private var lastR = -1L
     private var lastX = -1L
     private var lastT = 0L
+    @Volatile private var loadSeq = 0L
+
+    companion object {
+        const val Context_CONNECTIVITY = android.content.Context.CONNECTIVITY_SERVICE
+        const val TELEPHONY = android.content.Context.TELEPHONY_SERVICE
+        private val fastExec = Executors.newSingleThreadExecutor()
+        private val bgExec = Executors.newSingleThreadExecutor()
+        private val appInfoCache = ConcurrentHashMap<Int, AInfo>()
+        @Volatile private var cachedHourlyWinStart: Long = 0L
+        @Volatile private var cachedHourlyType: Int = -1
+        @Volatile private var cachedHourlyAt: Long = 0L
+        @Volatile private var cachedHourlyVals: List<Double>? = null
+        @Volatile private var cachedWifiDays: List<Day> = emptyList()
+        @Volatile private var cachedWifiDaysAt: Long = 0L
+        @Volatile private var lastAutoUpdateAttemptMs: Long = 0L
+    }
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -179,8 +197,12 @@ class MainActivity : Activity() {
             initOnboardingState(fromPrefs = false)
             showOnboarding()
         } else {
+            usage = P.loadUsageSnapshot(this)
+            val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
+            days = Db.get(this).recentSince(cutoff)
             show(tab)
             handleActionIntent(intent)
+            maybeAutoCheckUpdate()
         }
     }
 
@@ -231,6 +253,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val pendingApk = AppUpdater.pendingInstallFile
+        if (pendingApk != null && pendingApk.exists() && AppUpdater.canInstallPackages(this)) {
+            AppUpdater.pendingInstallFile = null
+            AppUpdater.launchInstaller(this, pendingApk)
+        }
         if (onboarding) {
             showOnboarding()
         } else {
@@ -693,6 +720,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- data loading
 
     private fun info(uid: Int): AInfo {
+        appInfoCache[uid]?.let { return it }
         if (uid == NetworkStats.Bucket.UID_TETHERING) return AInfo("Hotspot (tethering)", null)
         if (uid == NetworkStats.Bucket.UID_REMOVED) return AInfo("Removed apps", null)
         val appUid = if (uid >= 100000) uid % 100000 else uid
@@ -717,7 +745,7 @@ class MainActivity : Activity() {
         } else {
             pk[0]
         }
-        return try {
+        val resolved = try {
             val ai = pm.getApplicationInfo(chosen, 0)
             val baseLabel = pm.getApplicationLabel(ai).toString()
             val fullLabel = if (isDualOrWork) "$baseLabel (Dual / Work)" else baseLabel
@@ -725,6 +753,8 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             AInfo(chosen, null, chosen)
         }
+        appInfoCache[uid] = resolved
+        return resolved
     }
 
     private fun buildAppRows(u: Usage?, includeZeroOverrides: Boolean = true): List<AppRow> {
@@ -778,8 +808,12 @@ class MainActivity : Activity() {
     }
 
     private fun hourlyOf(w: Win, netType: Int = ConnectivityManager.TYPE_MOBILE): List<Double> {
-        val out = ArrayList<Double>()
         val now = System.currentTimeMillis()
+        val prevVals = cachedHourlyVals
+        if (prevVals != null && cachedHourlyWinStart == w.s && cachedHourlyType == netType && now - cachedHourlyAt < 60_000L) {
+            return prevVals
+        }
+        val out = ArrayList<Double>()
         var s = w.s
         while (s < w.e && out.size < 48) {
             val e = minOf(s + 3_600_000L, w.e)
@@ -789,71 +823,119 @@ class MainActivity : Activity() {
             }
             s = e
         }
+        cachedHourlyWinStart = w.s
+        cachedHourlyType = netType
+        cachedHourlyAt = now
+        cachedHourlyVals = out
         return out
     }
 
     private fun load() {
-        val needHourly = tab == 2
-        val wantWifi = useWifi && (tab == 1 || tab == 2)
+        val activeTab = tab
+        val needHourly = activeTab == 2
+        val needApps = activeTab == 1
+        val wantWifi = useWifi && (activeTab == 1 || activeTab == 2)
         val period = P.appPeriod(this)
-        Thread {
+        val seq = ++loadSeq
+
+        fastExec.execute {
+            val now = System.currentTimeMillis()
+            val cutoff = now - 30L * 86_400_000L
             val u = Eng.live(this)
+            P.saveUsageSnapshot(this, u)
             val net = Eng.netMode(this)
-            Eng.checkAlerts(this, u)
-            Eng.updateOngoingNotification(this, u)
-            LiveMonitorService.sync(this)
-            DataFlowWidgetHub.refreshAllWidgets(this, u)
-            if (net) Eng.finalizeNet(this, false)
-            val d = Db.get(this).all()
+            val d = Db.get(this).recentSince(cutoff)
 
             var wu: Usage? = null
-            var wDays: List<Day> = emptyList()
+            var wDays: List<Day> = cachedWifiDays
             if (wantWifi && net) {
-                val now = System.currentTimeMillis()
                 val cw = u.win
                 if (cw != null) {
                     val wr = Eng.netQuery(this, cw.s, now, ConnectivityManager.TYPE_WIFI)
                     if (wr != null) wu = Usage(cw, wr.rx, wr.tx, 0, 0, 0, wr.apps, true, now)
                 }
-                if (tab == 2) {
+                if (activeTab == 2 && (cachedWifiDays.isEmpty() || now - cachedWifiDaysAt > 120_000L)) {
                     val lim = P.limitBytes(this)
-                    val maxWins = if (P.secondWinOn(this)) 66 else 35
+                    val maxWins = if (P.secondWinOn(this)) 60 else 30
                     val list = ArrayList<Day>()
                     for (win in Cycle.list(this, maxWins, now)) {
-                        if (win.e <= now) {
+                        if (win.e <= now && win.s >= cutoff) {
                             val r = Eng.netQuery(this, win.s, win.e, ConnectivityManager.TYPE_WIFI)
                             if (r != null) list.add(Day(win.s, win.e, r.rx, r.tx, lim, 0, 0, 0L, 0))
                         }
                     }
                     wDays = list
+                    cachedWifiDays = list
+                    cachedWifiDaysAt = now
                 }
             }
 
-            val periodU: Usage? = if (tab == 1) {
-                val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
-                Eng.usageForAppPeriod(this, period, netType)
+            val periodU: Usage? = if (needApps) {
+                if (period == 0 && !useWifi && u.ok) u
+                else {
+                    val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
+                    Eng.usageForAppPeriod(this, period, netType)
+                }
             } else {
-                if (useWifi) wu else u
+                null
             }
-            val rows = buildAppRows(periodU, includeZeroOverrides = (period == 0))
+            val rows = if (needApps) buildAppRows(periodU, includeZeroOverrides = (period == 0)) else allAppRows
             val hw: Win? = if (needHourly && net && P.mode(this) == 0)
-                (u.win ?: Cycle.list(this, 1, System.currentTimeMillis()).firstOrNull()) else null
+                (u.win ?: Cycle.list(this, 1, now).firstOrNull()) else null
             val hv: List<Double>? = if (hw != null) {
                 hourlyOf(hw, if (wantWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE)
             } else null
 
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || seq != loadSeq) return@runOnUiThread
                 usage = u
-                wifiUsage = wu
-                appPeriodUsage = periodU
+                if (wantWifi) wifiUsage = wu
+                if (needApps) appPeriodUsage = periodU
                 days = d
-                wifiDays = wDays
-                allAppRows = rows
+                if (wantWifi && activeTab == 2) wifiDays = wDays
+                if (needApps) allAppRows = rows
                 if (needHourly) { hourly = hv; hourlyWin = hw }
                 if (!onboarding) show(tab)
             }
-        }.start()
+
+            // Phase 2: non-blocking background maintenance (alerts, 30d history backfill & pruning, widgets, icon/app pre-warm)
+            bgExec.execute {
+                try {
+                    Eng.checkAlerts(this, u)
+                    Eng.updateOngoingNotification(this, u)
+                    LiveMonitorService.sync(this)
+                    if (net && !needApps && period == 0 && !useWifi && u.ok && allAppRows.isEmpty()) {
+                        val warmedRows = buildAppRows(u, includeZeroOverrides = true)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && allAppRows.isEmpty() && !useWifi && P.appPeriod(this) == 0) {
+                                appPeriodUsage = u
+                                allAppRows = warmedRows
+                                if (!onboarding && tab == 1) show(1)
+                            }
+                        }
+                    } else if (u.apps.isNotEmpty()) {
+                        for (au in u.apps.take(40)) {
+                            if (!appInfoCache.containsKey(au.uid)) info(au.uid)
+                        }
+                    }
+                    if (net) {
+                        val beforeCount = d.size
+                        Eng.finalizeNet(this, false)
+                        val refreshed = Db.get(this).recentSince(System.currentTimeMillis() - 30L * 86_400_000L)
+                        if (refreshed.size != beforeCount || refreshed.firstOrNull()?.s != d.firstOrNull()?.s) {
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    days = refreshed
+                                    if (!onboarding && (tab == 0 || tab == 2 || tab == 3)) show(tab)
+                                }
+                            }
+                        }
+                    }
+                    DataFlowWidgetHub.refreshAllWidgets(this, u)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     /** Window start -> full Day record, from saved records plus the live window. */
@@ -1979,10 +2061,13 @@ class MainActivity : Activity() {
         titleBar(col, "History", false)
         val u = usage
         val w = u?.win
+        val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
         val list = ArrayList<Pair<Day, Boolean>>()
         if (u != null && w != null && u.ok) list.add(Pair(Day(w.s, w.e, u.rx, u.tx, P.effectiveLimitBytes(this, w.s), u.src, u.flags, u.unc, 0), true))
-        for (d in days) if (w == null || d.s != w.s) list.add(Pair(d, false))
-        col.add(tx("${list.size} recorded windows · Tap any record to inspect or edit", 12.5f, pal.sub), 2)
+        for (d in days) {
+            if ((w == null || d.s != w.s) && d.s >= cutoff) list.add(Pair(d, false))
+        }
+        col.add(tx("Last 30 days (${list.size} windows) · Tap any record to inspect or edit", 12.5f, pal.sub), 2)
         if (list.isEmpty()) {
             col.add(card().add(tx("No history yet. Finished windows are saved here automatically.", 14f, pal.sub)), 12)
             return@screen
@@ -2427,7 +2512,6 @@ class MainActivity : Activity() {
     private fun settingsView(): View = screen { col ->
         val sp = P.sp(this)
         col.add(tx("Settings", 22f, pal.text, true))
-        col.add(tx("Quota, schedule, theme, widgets & backups", 12.5f, pal.sub), 2)
         val mode = P.mode(this)
 
         val gen = ArrayList<View>()
@@ -2457,7 +2541,7 @@ class MainActivity : Activity() {
                 pickTime(P.startMin(this)) { v -> confirmSchedule { sp.edit().putInt("sm", v).apply() } }
             }))
         }
-        gen.add(controlRow("Month starts on day", "Controls \"This month\" on Home & Analytics",
+        gen.add(controlRow("Month starts on day", null,
             pillAction("Day ${P.monthStartDay(this)}", false, pal.text) {
                 dayGridSheet("Month starts on day", "Used for \"This month\" totals on Home and Analytics", P.monthStartDay(this)) { day ->
                     sp.edit().putInt("mday", day).apply()
@@ -2560,7 +2644,6 @@ class MainActivity : Activity() {
         // Home-screen Widgets management card
         val wCard = card(15)
         wCard.add(tx("Home Screen Widgets", 14.5f, pal.text, true))
-        wCard.add(tx("Nothing OS & Pixel style widgets · Tap to add directly to your home screen", 12f, pal.sub), 3)
         val wGrid = LinearLayout(this)
         wGrid.orientation = HORIZ
         wGrid.addView(btn("Dashboard (4×2)") { pinWidget(DashboardWidgetProvider::class.java, "Dashboard Widget") },
@@ -2588,6 +2671,9 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 23)
             } else {
                 sp.edit().putInt("sim_slot", idx).apply()
+                P.clearUsageSnapshot(this)
+                allAppRows = emptyList()
+                cachedHourlyAt = 0L
                 DataFlowWidgetHub.refreshAllWidgets(this)
                 load()
             }
@@ -2692,7 +2778,7 @@ class MainActivity : Activity() {
             nt.add(sdBox)
         }
 
-        nt.add(switchRow("Threshold alerts", alertSub, P.notif(this)) { setNotif(it) })
+        nt.add(switchRow("Data usage alerts", alertSub, P.notif(this)) { setNotif(it) })
 
         val thrBox = LinearLayout(this)
         thrBox.orientation = VERT
@@ -2803,21 +2889,186 @@ class MainActivity : Activity() {
             col,
             "About",
             row("Version", ver(), null),
+            row("Version date", AppUpdater.buildDateLabel(this), null),
+            row("Check for updates", "Download latest compatible APK in-app") { checkUpdatesManually() },
             row("Developer", "Always ON", null),
             linkRow("GitHub", "omsn1528", 9, "https://github.com/omsn1528"),
-            row("Privacy", "100% Offline") { privacySheet() }
+            row("Privacy", "Local usage · GitHub updates") { privacySheet() }
         )
         col.add(ct("Always ON", 13f, pal.sub, true), 20)
     }
 
+    private fun maybeAutoCheckUpdate() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoUpdateAttemptMs < 15 * 60_000L) return
+        if (!AppUpdater.isOnline(this)) return
+        lastAutoUpdateAttemptMs = now
+        bgExec.execute {
+            val res = AppUpdater.checkForUpdate(this)
+            if (res is UpdateCheckState.Available &&
+                AppUpdater.sessionDismissedVersion != res.manifest.versionCode
+            ) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && !onboarding) {
+                        showUpdateSheet(res.manifest, autoTriggered = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun checkUpdatesManually() {
+        showSheet { dlg, sheet ->
+            sheetHead(dlg, sheet, "Check for updates", "Current: v${AppUpdater.currentVersionName(this)} · ${AppUpdater.buildDateLabel(this)}")
+            val statusTv = tx("Checking GitHub releases…", 13.5f, pal.sub)
+            sheet.add(statusTv, 12)
+            val closeBtn = btn("Close") { dlg.dismiss() }
+            sheet.add(closeBtn, 16)
+            Thread {
+                val res = AppUpdater.checkForUpdate(this)
+                runOnUiThread {
+                    if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                    when (res) {
+                        is UpdateCheckState.Available -> {
+                            dlg.dismiss()
+                            showUpdateSheet(res.manifest, autoTriggered = false)
+                        }
+                        is UpdateCheckState.UpToDate -> {
+                            statusTv.text = "You're already on the latest version (v${res.currentVersionName})."
+                            statusTv.setTextColor(pal.good)
+                        }
+                        is UpdateCheckState.Error -> {
+                            statusTv.text = res.message
+                            statusTv.setTextColor(pal.bad)
+                        }
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun showUpdateSheet(manifest: UpdateManifest, autoTriggered: Boolean) {
+        showSheet { dlg, sheet ->
+            val dateTxt = if (manifest.buildDate.isNotBlank()) " · ${manifest.buildDate}" else ""
+            sheetHead(dlg, sheet, "Update available · v${manifest.versionName}", "${manifest.trackLabel}$dateTxt")
+
+            val sizeTxt = if (manifest.apkSize > 0L) fmt(this, manifest.apkSize) else "APK"
+            sheet.add(kv("New version", "v${manifest.versionName} (build ${manifest.versionCode})"), 10)
+            sheet.add(kv("Download size", sizeTxt), 4)
+
+            if (!manifest.signatureCompatible) {
+                val warnCard = LinearLayout(this)
+                warnCard.orientation = VERT
+                warnCard.background = round(0x1AD02F2F, 12)
+                warnCard.setPadding(dp(12), dp(10), dp(12), dp(10))
+                warnCard.addView(tx(
+                    "Note: Your current install uses an older signing key. Back up JSON in Settings and uninstall DataFlow once if Android blocks the update.",
+                    12f, pal.bad
+                ))
+                sheet.add(warnCard, 10)
+            }
+
+            // Expandable Changelog section
+            val logBox = LinearLayout(this)
+            logBox.orientation = VERT
+            logBox.background = round(pal.tint, 12)
+            logBox.setPadding(dp(12), dp(10), dp(12), dp(10))
+            logBox.visibility = View.GONE
+            logBox.addView(tx("What's new", 12.5f, pal.accent, true))
+            for (line in manifest.changelog) {
+                logBox.addView(tx(line, 12f, pal.text), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+            }
+
+            val logToggle = pillAction("View changelog ▾", false, pal.accent) {
+                val showing = logBox.visibility == View.VISIBLE
+                logBox.visibility = if (showing) View.GONE else View.VISIBLE
+            }
+            sheet.add(logToggle, 12)
+            sheet.add(logBox, 8)
+
+            // Download progress UI (revealed on Update Now)
+            val progWrap = LinearLayout(this)
+            progWrap.orientation = VERT
+            progWrap.visibility = View.GONE
+            val progBar = ProgBar(this)
+            progBar.trackColor = pal.line
+            progBar.fillColor = pal.accent
+            progWrap.addView(progBar, LinearLayout.LayoutParams(MATCH, dp(8)))
+            val progTv = tx("Starting download…", 12f, pal.sub)
+            progWrap.addView(progTv, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            sheet.add(progWrap, 12)
+
+            val btns = LinearLayout(this)
+            btns.orientation = HORIZ
+            val laterBtn = btn(if (autoTriggered) "Later" else "Close") {
+                if (autoTriggered) AppUpdater.sessionDismissedVersion = manifest.versionCode
+                dlg.dismiss()
+            }
+            val updateBtn = btn("Update now", true) {}
+            updateBtn.setOnClickListener {
+                updateBtn.isEnabled = false
+                updateBtn.alpha = 0.6f
+                progWrap.visibility = View.VISIBLE
+                progBar.setFraction(0.02f)
+                progTv.text = "Downloading ${manifest.trackLabel}…"
+                Thread {
+                    val result = AppUpdater.downloadApk(this, manifest) { doneBytes, totalBytes, pct ->
+                        runOnUiThread {
+                            if (!dlg.isShowing) return@runOnUiThread
+                            progBar.setFraction((pct / 100f).coerceIn(0.02f, 1f))
+                            val totStr = if (totalBytes > 0L) " / ${fmt(this, totalBytes)}" else ""
+                            progTv.text = "Downloading… ${fmt(this, doneBytes)}$totStr ($pct%)"
+                            progTv.setTextColor(pal.sub)
+                        }
+                    }
+                    runOnUiThread {
+                        if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                        result.onSuccess { apkFile ->
+                            progBar.setFraction(1f)
+                            if (!AppUpdater.canInstallPackages(this)) {
+                                AppUpdater.pendingInstallFile = apkFile
+                                progTv.text = "Allow \"Install unknown apps\" for DataFlow, then return to finish updating."
+                                progTv.setTextColor(pal.warn)
+                                updateBtn.isEnabled = true
+                                updateBtn.alpha = 1f
+                                updateBtn.text = "Allow & Install"
+                                try {
+                                    startActivity(AppUpdater.installUnknownAppsIntent(this))
+                                } catch (_: Exception) {
+                                    toast("Enable Install unknown apps in Android Settings for DataFlow.")
+                                }
+                            } else {
+                                progTv.text = "Verified! Launching Android installer…"
+                                progTv.setTextColor(pal.good)
+                                dlg.dismiss()
+                                if (!AppUpdater.launchInstaller(this, apkFile)) {
+                                    toast("Unable to launch Android package installer.")
+                                }
+                            }
+                        }.onFailure { err ->
+                            progTv.text = err.message ?: "Download failed. Please try again."
+                            progTv.setTextColor(pal.bad)
+                            updateBtn.isEnabled = true
+                            updateBtn.alpha = 1f
+                            updateBtn.text = "Retry"
+                        }
+                    }
+                }.start()
+            }
+            btns.addView(laterBtn, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) })
+            btns.addView(updateBtn, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) })
+            sheet.add(btns, 14)
+        }
+    }
+
     private fun privacySheet() {
         showSheet { dlg, sheet ->
-            sheetHead(dlg, sheet, "Your privacy", "Built to work completely offline")
+            sheetHead(dlg, sheet, "Your privacy", "Your usage data stays on your device")
             val points = listOf(
-                Triple("No internet permission", "DataFlow cannot connect to any server or send anything off your phone.", "✓"),
+                Triple("Offline usage data", "DataFlow never uploads your usage logs, apps, or history anywhere. Network access is used strictly to check and download app updates from GitHub.", "✓"),
                 Triple("Stays on your device", "All history logs, limits, alerts, and widget data stay locally in app storage.", "★"),
                 Triple("What Usage access reads", "Reads Android's byte counters per app and hour — never app content or websites.", "≡"),
-                Triple("Zero ads or trackers", "No telemetry, no analytics SDKs, and no hidden background uploads.", "●")
+                Triple("Zero ads or trackers", "No telemetry, no analytics SDKs, and no background data collection.", "●")
             )
             for ((idx, pt) in points.withIndex()) {
                 val cardRow = LinearLayout(this)
@@ -2944,6 +3195,9 @@ class MainActivity : Activity() {
         val items = arrayOf("Combined (All SIMs)", sim1Lbl, sim2Lbl)
         choose("SIM tracking", items, P.simSlot(this)) { idx ->
             P.sp(this).edit().putInt("sim_slot", idx).apply()
+            P.clearUsageSnapshot(this)
+            allAppRows = emptyList()
+            cachedHourlyAt = 0L
             DataFlowWidgetHub.refreshAllWidgets(this)
             load()
         }
@@ -3200,6 +3454,9 @@ class MainActivity : Activity() {
             "Apply"
         ) {
             change()
+            P.clearUsageSnapshot(this)
+            allAppRows = emptyList()
+            cachedHourlyAt = 0L
             Thread {
                 Eng.cutSession(this)
                 Eng.schedule(this)
@@ -3532,6 +3789,7 @@ class MainActivity : Activity() {
             ed.apply()
             P.saveAppOverrides(this, cleanOv)
             P.saveThresholds(this, thr)
+            P.clearUsageSnapshot(this)
             Db.get(this).replaceAll(list)
             Eng.schedule(this)
             LiveMonitorService.sync(this)
@@ -3860,8 +4118,8 @@ class MainActivity : Activity() {
                     10
                 )
                 val note = card(14)
-                note.add(tx("Stays completely on your phone", 13.5f, pal.accent, true))
-                note.add(tx("No internet permission, no accounts, and zero ads.", 12.5f, pal.sub), 3)
+                note.add(tx("Your usage stays on your phone", 13.5f, pal.accent, true))
+                note.add(tx("Usage data never leaves your device — no accounts, no tracking, and zero ads.", 12.5f, pal.sub), 3)
                 col.add(note, 14)
             }
 
@@ -4082,8 +4340,5 @@ class MainActivity : Activity() {
         col.add(ct("Always ON", 12.5f, pal.sub, true), 20)
     }
 
-    private companion object {
-        const val Context_CONNECTIVITY = android.content.Context.CONNECTIVITY_SERVICE
-        const val TELEPHONY = android.content.Context.TELEPHONY_SERVICE
-    }
 }
+

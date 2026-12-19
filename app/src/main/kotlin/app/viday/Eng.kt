@@ -447,16 +447,17 @@ object Eng {
         return if (targetMonthly == appIsMonthly) live(c) else Usage(w, 0, 0, 1, F_LATE_START, 0, emptyList(), false, now)
     }
 
-    /** Fills in finished windows from Android's own statistics. Only used when netMode is on. */
+    /** Fills in finished windows (last 30 days only) and prunes older records. */
     fun finalizeNet(c: Context, force: Boolean) {
         val sp = P.sp(c)
         val now = System.currentTimeMillis()
         if (!force && now - sp.getLong("fin_at", 0L) < 10 * 60_000L) return
         sp.edit().putLong("fin_at", now).apply()
         val db = Db.get(c)
-        val n = if (P.mode(c) == 1) 3 else if (P.secondWinOn(c)) 70 else 35
+        val thirtyDaysAgo = now - 30L * 86_400_000L
+        val n = if (P.mode(c) == 1) 2 else if (P.secondWinOn(c)) 60 else 30
         for (w in Cycle.list(c, n, now)) {
-            if (w.e > now) continue
+            if (w.e > now || w.s < thirtyDaysAgo) continue
             val ex = db.get(w.s)
             if (ex != null && ex.cor == 1) continue
             val recent = now - w.e < 3 * 86_400_000L
@@ -464,6 +465,7 @@ object Eng {
             val r = netQuery(c, w.s, w.e) ?: continue
             db.save(Day(w.s, w.e, r.rx, r.tx, ex?.lim ?: P.baseLimitForWindow(c, w.s), 0, 0, 0L, 0))
         }
+        db.pruneOlderThan(thirtyDaysAgo)
     }
 
     // ---------- alarms ----------

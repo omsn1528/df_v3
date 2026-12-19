@@ -19,6 +19,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+
+      - name: Compute release build metadata
+        run: |
+          CI_V=$((100 + GITHUB_RUN_NUMBER))
+          CI_D="$(date -u '+%d %b %Y')"
+          echo "CI_VERSION_CODE=$CI_V" >> "$GITHUB_ENV"
+          echo "CI_BUILD_DATE=$CI_D" >> "$GITHUB_ENV"
+
+      - name: Decode deterministic debug keystore
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            python3 -c 'import base64,re; s=re.sub(r"\s+","",open("debug.keystore.base64").read()); open("debug.keystore","wb").write(base64.b64decode(s))'
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -51,7 +66,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p app/build/reports
-          ./gradlew testDebugUnitTest --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-test.log || {
+          ./gradlew testDebugUnitTest -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-test.log || {
             echo "::error::$(grep -E '^e: |FAILURE:|What went wrong:|Compilation error|FAILED$' app/build/reports/gradle-test.log | head -n 20 | tr '\n' ' ' | cut -c1-900)"
             tail -n 30 app/build/reports/gradle-test.log | while IFS= read -r ln; do echo "::warning::$ln"; done
             exit 1
@@ -61,14 +76,14 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p app/build/reports
-          ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-debug.log || {
+          ./gradlew assembleDebug -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" --stacktrace --console=plain 2>&1 | tee app/build/reports/gradle-debug.log || {
             echo "::error::$(grep -E '^e: |FAILURE:|What went wrong:|AAPT|Compilation error' app/build/reports/gradle-debug.log | head -n 20 | tr '\n' ' ' | cut -c1-900)"
             exit 1
           }
 
       - name: Run Android Lint
         continue-on-error: true
-        run: ./gradlew lintDebug --stacktrace --console=plain
+        run: ./gradlew lintDebug -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" --stacktrace --console=plain
 
       - name: Upload build diagnostics on failure
         if: failure()
@@ -154,11 +169,11 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease bundleRelease -PrequireReleaseSigning=true
+        run: ./gradlew assembleRelease bundleRelease -PrequireReleaseSigning=true -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE"
 
       - name: Build Unsigned Verification Check (PR without secrets)
         if: steps.signing_check.outputs.ready != 'true'
-        run: ./gradlew assembleRelease bundleRelease
+        run: ./gradlew assembleRelease bundleRelease -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE"
 
       - name: Verify APK and AAB Signing Certificates
         if: steps.signing_check.outputs.ready == 'true'
@@ -175,7 +190,7 @@ jobs:
       - name: Package Signed Artifacts and Generate SHA-256 Checksums
         if: steps.signing_check.outputs.ready == 'true'
         run: |
-          VERSION_TAG="${GITHUB_REF_NAME:-v2.1}"
+          VERSION_TAG="${GITHUB_REF_NAME:-v2.2}"
           mkdir -p release-artifacts
           cp app/build/outputs/apk/release/app-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-signed.apk"
           cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/DataFlow-${VERSION_TAG}-signed.aab"
@@ -231,6 +246,54 @@ jobs:
             sha256sum * > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          python3 - "$BUILD_TOOLS/apksigner" <<'PY'
+          import hashlib, json, os, re, subprocess, sys
+
+          apksigner = sys.argv[1]
+          def cert_sha(apk_path):
+              if not os.path.isfile(apk_path):
+                  return ""
+              out = subprocess.check_output([apksigner, "verify", "--print-certs", apk_path], text=True, stderr=subprocess.STDOUT)
+              m = re.search(r"SHA-256 digest:\s*([0-9a-fA-F:]+)", out)
+              return m.group(1).replace(":", "").upper() if m else ""
+
+          def file_sha(p):
+              if not os.path.isfile(p):
+                  return ""
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest().upper()
+
+          commits = subprocess.check_output(
+              ["git", "log", "-n", "10", "--pretty=format:%s"], text=True
+          ).splitlines()
+          changelog = [f"• {c.strip()}" for c in commits if c.strip() and not c.strip().lower().startswith("merge ")]
+
+          signed_p = "latest-release/DataFlow-latest-signed.apk"
+          debug_p = "latest-release/DataFlow-latest-debug.apk"
+
+          manifest = {
+              "versionCode": int(os.environ.get("CI_VERSION_CODE", "4")),
+              "versionName": "2.2",
+              "buildDate": os.environ.get("CI_BUILD_DATE", ""),
+              "signedCertSha256": cert_sha(signed_p),
+              "debugCertSha256": cert_sha(debug_p),
+              "signedApkUrl": "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-signed.apk",
+              "signedApkSize": os.path.getsize(signed_p) if os.path.isfile(signed_p) else 0,
+              "signedApkSha256": file_sha(signed_p),
+              "debugApkUrl": "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-debug.apk",
+              "debugApkSize": os.path.getsize(debug_p) if os.path.isfile(debug_p) else 0,
+              "debugApkSha256": file_sha(debug_p),
+              "changelog": changelog[:8] or ["• Performance, stability & update improvements"],
+          }
+          with open("latest-release/latest-update.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PY
 
       - name: Publish Latest APK Release
         if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
@@ -242,6 +305,7 @@ jobs:
           files: |
             latest-release/*.apk
             latest-release/*.aab
+            latest-release/latest-update.json
             latest-release/SHA256SUMS.txt
           generate_release_notes: true
 

@@ -40,8 +40,12 @@ android {
         applicationId = "app.viday"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = project.findProperty("ciVersionCode")?.toString()?.toIntOrNull() ?: 4
+        versionName = "2.2"
+        val buildDateStr = (project.findProperty("ciBuildDate")?.toString()?.takeIf { it.isNotBlank() })
+            ?: java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.US))
+        resValue("string", "build_date", buildDateStr)
     }
 
     signingConfigs {

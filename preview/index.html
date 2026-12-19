@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DataFlow 2.1 — Android Studio Project &amp; Interactive Preview</title>
-  <meta name="description" content="DataFlow 2.1 offline Android mobile data monitor — download the Android Studio project ZIP, Debug APK, or explore the interactive app preview." />
+  <title>DataFlow 2.2 — Android Studio Project &amp; Interactive Preview</title>
+  <meta name="description" content="DataFlow 2.2 Android mobile data monitor — download the Android Studio project ZIP, APK, or explore the interactive app preview." />
   <style>
     :root {
       --shell-bg: #eef2f7;
@@ -993,8 +993,8 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">DataFlow 2.1</h1>
-          <p class="brand-sub">Offline Android Mobile Data Monitor · <code>app.viday</code></p>
+          <h1 class="brand-title">DataFlow 2.2</h1>
+          <p class="brand-sub">Android Mobile Data Monitor · <code>app.viday</code></p>
         </div>
       </div>
 
@@ -1853,7 +1853,7 @@
           <div class="app-header">
             <div>
               <h2 class="app-h1">History</h2>
-              <div class="app-sub">${state.history.length} saved windows · Tap to edit or delete</div>
+              <div class="app-sub">Last 30 days (${state.history.length} windows) · Tap to edit or delete</div>
             </div>
           </div>
 
@@ -1892,7 +1892,6 @@
           <div class="app-header">
             <div>
               <h2 class="app-h1">Settings</h2>
-              <div class="app-sub">Quota, schedule, theme &amp; backups</div>
             </div>
           </div>
 
@@ -1931,10 +1930,7 @@
               </div>
             `}
             <div class="field-row">
-              <div>
-                <div>Month starts on day</div>
-                <div style="font-size:11px;color:var(--df-sub)">Controls "This month" on Home &amp; Analytics</div>
-              </div>
+              <span>Month starts on day</span>
               <button class="btn-df tint" id="btnPickMonthDay">Day ${state.monthStartDay}</button>
             </div>
             <div class="field-row">
@@ -2057,7 +2053,7 @@
               </div>
             ` : ''}
             <div class="field-row">
-              <span>Threshold alerts</span>
+              <span>Data usage alerts</span>
               <button class="toggle ${state.notif ? 'on' : ''}" id="toggleNotif" aria-label="Toggle Alerts"></button>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;">
@@ -2084,8 +2080,15 @@
             </div>
             <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button class="btn-df tint" id="btnShowOnboarding">Setup wizard</button>
-              <button class="btn-df subtle" id="btnPrivacy">Privacy · Offline</button>
+              <button class="btn-df subtle" id="btnPrivacy">Privacy · Local data</button>
             </div>
+          </div>
+
+          <div class="df-card">
+            <div class="df-card-title"><span>About</span></div>
+            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">2.2</span></div>
+            <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">19 Dec 2026</span></div>
+            <div class="field-row"><span>In-app updates</span><span style="color:var(--df-accent);font-weight:650;">GitHub Releases</span></div>
           </div>
         `;
       }
@@ -2399,14 +2402,14 @@
                 <div class="modal-head">
                   <div>
                     <div style="font-size:16px;font-weight:750;">Your privacy</div>
-                    <div style="font-size:11.5px;color:var(--df-sub);">Built to work completely offline</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">Your usage data stays on your device</div>
                   </div>
                   <button class="modal-close" id="closeModalBtn">×</button>
                 </div>
                 <div style="display:grid;gap:8px;margin-bottom:12px;">
                   <div style="background:var(--df-tint);padding:10px 12px;border-radius:12px;">
-                    <div style="font-size:13px;font-weight:700;">No internet permission</div>
-                    <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">DataFlow cannot connect to any server or upload anything.</div>
+                    <div style="font-size:13px;font-weight:700;">Local-only usage data</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);margin-top:2px;">DataFlow never uploads your usage logs or history. Network access is used only to check and download GitHub app updates.</div>
                   </div>
                   <div style="background:var(--df-tint);padding:10px 12px;border-radius:12px;">
                     <div style="font-size:13px;font-weight:700;">Stays on your phone</div>
@@ -3186,18 +3189,26 @@
         downloadJsonBundle('/api/bundle/project-zip', 'zip-size');
       };
 
-      fetch('/api/artifacts', { credentials: 'include', cache: 'no-store' })
-        .then(r => r.json())
-        .then(info => {
-          artifactMeta = info;
-          const z = document.getElementById('zip-size');
-          const a = document.getElementById('apk-size');
-          const az = document.getElementById('apk-zip-size');
-          if (z) z.textContent = info.zipAvailable ? `${fmtFileSize(info.zipSize)} (${info.zipSize.toLocaleString()} B)` : 'Unavailable';
-          if (a) a.textContent = info.apkAvailable ? `${fmtFileSize(info.apkSize)} (${info.apkSize.toLocaleString()} B)` : 'Unavailable';
-          if (az) az.textContent = info.apkZipAvailable ? `${fmtFileSize(info.apkZipSize)} (${info.apkZipSize.toLocaleString()} B)` : 'Unavailable';
-        })
-        .catch(() => {});
+      function refreshArtifacts(attempt = 0) {
+        fetch('/api/artifacts', { credentials: 'include', cache: 'no-store' })
+          .then(r => r.json())
+          .then(info => {
+            artifactMeta = info;
+            const z = document.getElementById('zip-size');
+            const a = document.getElementById('apk-size');
+            const az = document.getElementById('apk-zip-size');
+            if (z) z.textContent = info.zipAvailable ? `${fmtFileSize(info.zipSize)} (${info.zipSize.toLocaleString()} B)` : 'Unavailable';
+            if (a) a.textContent = info.apkAvailable ? `${fmtFileSize(info.apkSize)} (${info.apkSize.toLocaleString()} B)` : (attempt < 15 ? 'Syncing…' : 'Check Release');
+            if (az) az.textContent = info.apkZipAvailable ? `${fmtFileSize(info.apkZipSize)} (${info.apkZipSize.toLocaleString()} B)` : (attempt < 15 ? 'Syncing…' : 'Check Release');
+            if ((!info.apkAvailable || !info.apkZipAvailable) && attempt < 15) {
+              setTimeout(() => refreshArtifacts(attempt + 1), 8000);
+            }
+          })
+          .catch(() => {
+            if (attempt < 10) setTimeout(() => refreshArtifacts(attempt + 1), 8000);
+          });
+      }
+      refreshArtifacts(0);
 
       render();
     })();

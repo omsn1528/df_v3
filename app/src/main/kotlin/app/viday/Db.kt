@@ -36,18 +36,26 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
     )
 
     private val cols = arrayOf("s", "e", "rx", "tx", "lim", "src", "fl", "unc", "cor")
+    private var cachedAll: List<Day>? = null
 
     @Synchronized
     fun all(): List<Day> {
+        cachedAll?.let { return it }
         val out = ArrayList<Day>()
         readableDatabase.query("days", cols, null, null, null, null, "s DESC").use { q ->
             while (q.moveToNext()) out.add(toDay(q))
         }
+        cachedAll = out
         return out
     }
 
     @Synchronized
+    fun recentSince(cutoffMs: Long): List<Day> =
+        all().filter { it.s >= cutoffMs }
+
+    @Synchronized
     fun get(s: Long): Day? {
+        cachedAll?.firstOrNull { it.s == s }?.let { return it }
         readableDatabase.query("days", cols, "s=?", arrayOf(s.toString()), null, null, null).use { q ->
             return if (q.moveToFirst()) toDay(q) else null
         }
@@ -67,6 +75,7 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
         v.put("s", d.s); v.put("e", d.e); v.put("rx", d.rx); v.put("tx", d.tx); v.put("lim", d.lim)
         v.put("src", d.src); v.put("fl", d.fl); v.put("unc", d.unc); v.put("cor", d.cor)
         writableDatabase.insertWithOnConflict("days", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        cachedAll = null
     }
 
     /** Replaces every record in one transaction, so a failure leaves the old history untouched. */
@@ -85,17 +94,27 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            cachedAll = null
         }
+    }
+
+    @Synchronized
+    fun pruneOlderThan(cutoffMs: Long): Int {
+        val deleted = writableDatabase.delete("days", "s < ?", arrayOf(cutoffMs.toString()))
+        if (deleted > 0) cachedAll = null
+        return deleted
     }
 
     @Synchronized
     fun delete(s: Long) {
         writableDatabase.delete("days", "s=?", arrayOf(s.toString()))
+        cachedAll = null
     }
 
     @Synchronized
     fun clear() {
         writableDatabase.delete("days", null, null)
+        cachedAll = null
     }
 
     companion object {
