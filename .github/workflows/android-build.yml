@@ -185,10 +185,43 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
 
-      - name: Publish GitHub Release
+      - name: Package Latest Release APK Bundle (main / workflow_dispatch)
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        env:
+          SIGNING_READY: ${{ steps.signing_check.outputs.ready }}
+        run: |
+          mkdir -p latest-release
+          cp app/build/outputs/apk/debug/app-debug.apk "latest-release/DataFlow-latest-debug.apk"
+          if [ "$SIGNING_READY" = "true" ] && [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "latest-release/DataFlow-latest-signed.apk"
+          fi
+          if [ "$SIGNING_READY" = "true" ] && [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+            cp app/build/outputs/bundle/release/app-release.aab "latest-release/DataFlow-latest-signed.aab"
+          fi
+          (
+            cd latest-release
+            sha256sum * > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Publish Latest APK Release
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DataFlow Latest APK (${{ github.sha }})
+          make_latest: true
+          files: |
+            latest-release/*.apk
+            latest-release/*.aab
+            latest-release/SHA256SUMS.txt
+          generate_release_notes: true
+
+      - name: Publish Tagged GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          make_latest: true
           files: |
             release-artifacts/*.apk
             release-artifacts/*.aab
