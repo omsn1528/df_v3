@@ -130,12 +130,13 @@ class LiveMonitorService : Service() {
 
             val nowElapsed = SystemClock.elapsedRealtime()
             val curBase = baselineUsage
+            val curWin = curBase?.win
             val currentWin = Cycle.containing(this, nowWall)
-            val windowChanged = (curBase?.win?.s != currentWin?.s) ||
-                (curBase?.win != null && nowWall >= curBase.win.e)
+            val windowChanged = (curWin?.s != currentWin?.s) ||
+                (curWin != null && nowWall >= curWin.e)
 
             // If a cycle reset cleared auto-ongoing status, shut down cleanly
-            if (windowChanged && curBase?.win != null) {
+            if (windowChanged && curWin != null) {
                 P.evaluateAutoOngoing(this, currentWin, 0)
                 if (!P.isOngoingActive(this, nowWall)) {
                     stopSelf()

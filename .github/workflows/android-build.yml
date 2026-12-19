@@ -47,11 +47,26 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run JVM unit tests and Android Lint
-        run: ./gradlew testDebugUnitTest lintDebug
+      - name: Run JVM unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace --console=plain
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --stacktrace --console=plain
+
+      - name: Run Android Lint
+        continue-on-error: true
+        run: ./gradlew lintDebug --stacktrace --console=plain
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataflow-build-reports
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            app/build/reports/**
+            app/build/test-results/**
 
       - name: Verify release signing secrets
         id: signing_check

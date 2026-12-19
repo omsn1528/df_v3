@@ -42,7 +42,7 @@
         android:layout_width="match_parent"
         android:layout_height="8dp"
         android:layout_marginTop="7dp"
-        android:indeterminateOnly="false"
+        android:indeterminate="false"
         android:max="1000"
         android:progress="0"
         android:progressDrawable="@drawable/notif_grad_progress" />

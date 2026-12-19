@@ -1,5 +1,6 @@
 package app.viday
 
+import android.annotation.SuppressLint
 import android.app.usage.NetworkStats
 import android.content.Context
 import android.content.pm.PackageManager
@@ -203,7 +204,7 @@ object SmartMonitorController {
                 val subId = SubscriptionManager.getDefaultDataSubscriptionId()
                 if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
                     val sm = ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
-                    @Suppress("MissingPermission")
+                    @SuppressLint("MissingPermission")
                     val slotIdx = sm?.getActiveSubscriptionInfo(subId)?.simSlotIndex ?: -1
                     if (slotIdx >= 0) return slotIdx + 1
                 }
@@ -382,18 +383,16 @@ object SmartMonitorController {
                     Pair("App $uid", null)
                 } else {
                     try {
-                        val ai = pm.getApplicationInfo(chosen, PackageManager.ApplicationInfoFlags.of(0L))
+                        val ai = if (Build.VERSION.SDK_INT >= 33) {
+                            pm.getApplicationInfo(chosen, PackageManager.ApplicationInfoFlags.of(0L))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pm.getApplicationInfo(chosen, 0)
+                        }
                         val label = pm.getApplicationLabel(ai).toString().ifBlank { chosen }
                         Pair(label, chosen)
                     } catch (_: Exception) {
-                        try {
-                            @Suppress("DEPRECATION")
-                            val ai = pm.getApplicationInfo(chosen, 0)
-                            val label = pm.getApplicationLabel(ai).toString().ifBlank { chosen }
-                            Pair(label, chosen)
-                        } catch (_: Exception) {
-                            Pair(chosen, chosen)
-                        }
+                        Pair(chosen, chosen)
                     }
                 }
             }
