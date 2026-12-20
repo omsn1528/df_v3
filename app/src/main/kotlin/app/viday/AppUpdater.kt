@@ -63,9 +63,9 @@ object AppUpdater {
 
     fun currentVersionName(c: Context): String {
         return try {
-            c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "2.2"
+            c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "2.3"
         } catch (_: Exception) {
-            "2.2"
+            "2.3"
         }
     }
 
@@ -130,9 +130,12 @@ object AppUpdater {
             val debugSha = j.optString("debugApkSha256", "").uppercase()
 
             val myCert = installedCertSha256(c).uppercase()
-            val useDebugTrack = myCert.isNotEmpty() && myCert == debugCert && debugUrl.isNotBlank()
+            val signedReady = signedUrl.isNotBlank() && (signedSize > 0L || signedCert.isNotBlank())
+            val useDebugTrack = (myCert.isNotEmpty() && myCert == debugCert && debugUrl.isNotBlank()) ||
+                (!signedReady && debugUrl.isNotBlank())
             val matchesSigned = myCert.isNotEmpty() && myCert == signedCert
-            val compatible = useDebugTrack || matchesSigned || signedCert.isEmpty()
+            val compatible = (useDebugTrack && (myCert == debugCert || myCert.isEmpty())) ||
+                matchesSigned || signedCert.isEmpty()
 
             val chosenUrl = if (useDebugTrack) debugUrl else signedUrl
             val chosenSize = if (useDebugTrack) debugSize else signedSize
@@ -291,8 +294,10 @@ object AppUpdater {
             val c = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7_000
                 readTimeout = 15_000
+                useCaches = false
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "DataFlow-Android/2.2")
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "DataFlow-Android/2.3")
             }
             val code = c.responseCode
             if (code in 300..399) {

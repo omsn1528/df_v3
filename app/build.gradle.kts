@@ -48,8 +48,8 @@ android {
         applicationId = "app.viday"
         minSdk = 26
         targetSdk = 36
-        versionCode = project.findProperty("ciVersionCode")?.toString()?.toIntOrNull() ?: 4
-        versionName = "2.2"
+        versionCode = project.findProperty("ciVersionCode")?.toString()?.toIntOrNull() ?: 5
+        versionName = "2.3"
         val buildDateStr = (project.findProperty("ciBuildDate")?.toString()?.takeIf { it.isNotBlank() })
             ?: LocalDate.now(ZoneOffset.UTC)
                 .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))

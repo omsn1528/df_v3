@@ -161,6 +161,70 @@ object Eng {
         }
     }
 
+    /** Batched hourly breakdown across window [w.s, w.e) using a single NetworkStatsManager.queryDetails pass. */
+    @Suppress("DEPRECATION")
+    fun netQueryWindowHourly(
+        c: Context,
+        w: Win,
+        netType: Int = ConnectivityManager.TYPE_MOBILE
+    ): List<Double> {
+        val now = System.currentTimeMillis()
+        val slots = ArrayList<Win>()
+        var s = w.s
+        while (s < w.e && slots.size < 48) {
+            val e = minOf(s + 3_600_000L, w.e)
+            slots.add(Win(s, e))
+            s = e
+        }
+        if (slots.isEmpty()) return emptyList()
+        val totals = DoubleArray(slots.size)
+        val qEnd = minOf(w.e, now)
+        if (qEnd > w.s && netMode(c)) {
+            var queried = false
+            try {
+                val subId = if (netType == ConnectivityManager.TYPE_MOBILE) resolvedSubscriberId(c).first else null
+                val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+                val st = m.queryDetails(netType, subId, w.s, qEnd)
+                queried = true
+                val b = NetworkStats.Bucket()
+                while (st.hasNextBucket()) {
+                    st.getNextBucket(b)
+                    val bt = (b.rxBytes + b.txBytes).toDouble()
+                    if (bt <= 0.0) continue
+                    val bs = b.startTimeStamp
+                    val be = b.endTimeStamp
+                    if (be <= bs) {
+                        for (i in slots.indices) {
+                            if (bs >= slots[i].s && bs < slots[i].e) {
+                                totals[i] += bt
+                                break
+                            }
+                        }
+                    } else {
+                        val bDur = (be - bs).toDouble()
+                        for (i in slots.indices) {
+                            val ov = minOf(be, slots[i].e) - maxOf(bs, slots[i].s)
+                            if (ov > 0L) {
+                                totals[i] += bt * (ov.toDouble() / bDur)
+                            }
+                        }
+                    }
+                }
+                st.close()
+            } catch (_: Exception) {
+                if (!queried) {
+                    for (i in slots.indices) {
+                        if (slots[i].s < now) {
+                            val r = netQuery(c, slots[i].s, minOf(slots[i].e, now), netType)
+                            totals[i] = ((r?.rx ?: 0L) + (r?.tx ?: 0L)).toDouble()
+                        }
+                    }
+                }
+            }
+        }
+        return totals.toList()
+    }
+
     /** Hourly breakdown for a specific UID across the window [w.s, w.e). */
     @Suppress("DEPRECATION")
     fun netQueryUidHourly(
@@ -687,7 +751,7 @@ object Eng {
 
         val simNote = if (simIdx > 0) "Mobile · SIM $simIdx" else "Mobile data"
         val sub = if (isTest) "$simNote · Test" else simNote
-        val title = "High data usage detected by $appName"
+        val title = "$appName is using data rapidly"
         val line = "${fmt(c, alert.observedBps)}/s · ${fmt(c, alert.burstBytes)} in ${alert.durationSec}s"
         val big = "$appName used ${fmt(c, alert.burstBytes)} on mobile data in ${alert.durationSec}s (~${fmt(c, alert.observedBps)}/s, usual ~${fmt(c, alert.baselineBps)}/s)."
 

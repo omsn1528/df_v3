@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DataFlow 2.2 — Android Studio Project &amp; Interactive Preview</title>
-  <meta name="description" content="DataFlow 2.2 Android mobile data monitor — download the Android Studio project ZIP, APK, or explore the interactive app preview." />
+  <title>DataFlow 2.3 — Android Studio Project &amp; Interactive Preview</title>
+  <meta name="description" content="DataFlow 2.3 Android mobile data monitor — download the Android Studio project ZIP, APK, or explore the interactive app preview." />
   <style>
     :root {
       --shell-bg: #eef2f7;
@@ -993,7 +993,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">DataFlow 2.2</h1>
+          <h1 class="brand-title">DataFlow 2.3</h1>
           <p class="brand-sub">Android Mobile Data Monitor · <code>app.viday</code></p>
         </div>
       </div>
@@ -2086,9 +2086,9 @@
 
           <div class="df-card">
             <div class="df-card-title"><span>About</span></div>
-            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">2.2</span></div>
-            <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">19 Dec 2026</span></div>
-            <div class="field-row"><span>In-app updates</span><span style="color:var(--df-accent);font-weight:650;">GitHub Releases</span></div>
+            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">2.3</span></div>
+            <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">20 Dec 2026</span></div>
+            <div class="field-row"><span>Check for updates</span><span style="color:var(--df-accent);font-weight:650;">GitHub Releases</span></div>
           </div>
         `;
       }
@@ -2356,7 +2356,7 @@
             <div class="modal-backdrop" id="modalBackdrop">
               <div class="modal-sheet">
                 <div class="modal-head">
-                  <div style="font-size:15px;font-weight:750;color:var(--df-bad);">High data usage detected by YouTube</div>
+                  <div style="font-size:15px;font-weight:750;color:var(--df-bad);">YouTube is using data rapidly</div>
                   <button class="modal-close" id="closeModalBtn">×</button>
                 </div>
                 <div style="background:var(--df-bg);border:1px solid var(--df-line);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">
@@ -3089,11 +3089,18 @@
         if (priv) priv.onclick = () => { state.wPrivacy = !state.wPrivacy; saveState(); renderWidgetShowcase(); };
       }
 
+      const tabScrollCache = {};
+      let lastRenderedTab = null;
+
       function render() {
         applyTheme();
         renderNav();
         renderWidgetShowcase();
         const c = document.getElementById('appContent');
+        if (lastRenderedTab && c) {
+          tabScrollCache[lastRenderedTab] = c.scrollTop;
+        }
+        const curKey = !state.onboarded ? 'onboarding' : state.tab;
         if (!state.onboarded) {
           c.innerHTML = renderOnboarding();
         } else if (state.tab === 'home') {
@@ -3106,6 +3113,10 @@
           c.innerHTML = renderHistory();
         } else {
           c.innerHTML = renderSettings();
+        }
+        lastRenderedTab = curKey;
+        if (c && tabScrollCache[curKey] != null) {
+          c.scrollTop = tabScrollCache[curKey];
         }
         wireHandlers();
         renderModal();

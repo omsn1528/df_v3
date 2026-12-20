@@ -134,7 +134,7 @@ async function syncApkFromGitHubRelease() {
     try {
       const res = await fetch(url, {
         redirect: 'follow',
-        headers: { 'User-Agent': 'DataFlow-Preview/2.2' },
+        headers: { 'User-Agent': 'DataFlow-Preview/2.3' },
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) continue;
@@ -311,8 +311,8 @@ const server = http.createServer(async (req, res) => {
     const payload = JSON.stringify({
       appName: 'DataFlow',
       packageId: 'app.viday',
-      versionName: '2.2',
-      versionCode: 4,
+      versionName: '2.3',
+      versionCode: 5,
       releaseUrl: RELEASE_PAGE_URL,
       zipAvailable: Boolean(zipSt?.isFile()),
       zipSize: zipSt?.size ?? 0,

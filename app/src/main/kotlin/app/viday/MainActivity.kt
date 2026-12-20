@@ -124,6 +124,10 @@ class MainActivity : Activity() {
     private var pendingExportKind: String? = null
     private var backCb: Any? = null
     private var bottomInset = 0
+    private val tabScrollY = IntArray(5)
+    private var activeScrollView: ScrollView? = null
+    private var displayedTab: Int = -1
+    private var pendingScrollRestoreTab: Int = -1
 
     private val hd = Handler(Looper.getMainLooper())
     private var lastR = -1L
@@ -144,6 +148,7 @@ class MainActivity : Activity() {
         @Volatile private var cachedWifiDays: List<Day> = emptyList()
         @Volatile private var cachedWifiDaysAt: Long = 0L
         @Volatile private var lastAutoUpdateAttemptMs: Long = 0L
+        @Volatile private var cachedAvailableUpdate: UpdateManifest? = null
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -166,6 +171,11 @@ class MainActivity : Activity() {
         }
         val intentTab = intent?.getIntExtra("target_tab", -1) ?: -1
         tab = if (intentTab in 0..4) intentTab else (s?.getInt("tab", 0) ?: 0)
+        s?.getIntArray("tab_scroll_y")?.let { saved ->
+            for (i in 0 until minOf(tabScrollY.size, saved.size)) {
+                tabScrollY[i] = saved[i]
+            }
+        }
         pendingExportKind = s?.getString("pending_export_kind")
         val root = LinearLayout(this)
         root.orientation = VERT
@@ -245,9 +255,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun saveActiveScroll() {
+        val sv = activeScrollView
+        if (sv != null && displayedTab in 0..4 && !onboarding && pendingScrollRestoreTab != displayedTab) {
+            tabScrollY[displayedTab] = sv.scrollY
+        }
+    }
+
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        saveActiveScroll()
         out.putInt("tab", tab)
+        out.putIntArray("tab_scroll_y", tabScrollY)
         pendingExportKind?.let { out.putString("pending_export_kind", it) }
     }
 
@@ -265,11 +284,15 @@ class MainActivity : Activity() {
             LiveMonitorService.sync(this)
             SmartMonitorController.sync(this)
             load()
+            if (cachedAvailableUpdate == null && lastAutoUpdateAttemptMs == 0L) {
+                maybeAutoCheckUpdate()
+            }
             if (tab == 0 && more) startSpeed()
         }
     }
 
     override fun onPause() {
+        saveActiveScroll()
         stopSpeed()
         super.onPause()
     }
@@ -696,7 +719,9 @@ class MainActivity : Activity() {
     }
 
     private fun show(t: Int) {
+        saveActiveScroll()
         tab = t
+        displayedTab = t
         stopSpeed()
         body.removeAllViews()
         val v = when (t) {
@@ -706,7 +731,36 @@ class MainActivity : Activity() {
             3 -> historyView()
             else -> settingsView()
         }
+        val sv = v as? ScrollView
+        activeScrollView = sv
         body.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (sv != null) {
+            val targetY = tabScrollY[t].coerceAtLeast(0)
+            if (targetY > 0) {
+                pendingScrollRestoreTab = t
+                val vto = sv.viewTreeObserver
+                vto.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                    override fun onGlobalLayout() {
+                        val observer = sv.viewTreeObserver
+                        if (observer.isAlive) observer.removeOnGlobalLayoutListener(this)
+                        if (pendingScrollRestoreTab == t && displayedTab == t && !onboarding) {
+                            sv.scrollTo(0, targetY)
+                            tabScrollY[t] = sv.scrollY
+                            pendingScrollRestoreTab = -1
+                        }
+                    }
+                })
+            } else {
+                pendingScrollRestoreTab = -1
+            }
+            sv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                if (!onboarding && displayedTab == t && pendingScrollRestoreTab != t) {
+                    tabScrollY[t] = scrollY
+                }
+            }
+        } else {
+            pendingScrollRestoreTab = -1
+        }
         updateNav()
         syncBack()
         if (t == 0 && more) startSpeed()
@@ -813,16 +867,7 @@ class MainActivity : Activity() {
         if (prevVals != null && cachedHourlyWinStart == w.s && cachedHourlyType == netType && now - cachedHourlyAt < 60_000L) {
             return prevVals
         }
-        val out = ArrayList<Double>()
-        var s = w.s
-        while (s < w.e && out.size < 48) {
-            val e = minOf(s + 3_600_000L, w.e)
-            if (s >= now) out.add(0.0) else {
-                val r = Eng.netQuery(this, s, minOf(e, now), netType)
-                out.add(((r?.rx ?: 0L) + (r?.tx ?: 0L)).toDouble())
-            }
-            s = e
-        }
+        val out = Eng.netQueryWindowHourly(this, w, netType)
         cachedHourlyWinStart = w.s
         cachedHourlyType = netType
         cachedHourlyAt = now
@@ -2512,6 +2557,23 @@ class MainActivity : Activity() {
     private fun settingsView(): View = screen { col ->
         val sp = P.sp(this)
         col.add(tx("Settings", 22f, pal.text, true))
+        val availUpd = cachedAvailableUpdate
+        if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
+            val updBanner = card(14)
+            updBanner.background = roundStroke(pal.tint, pal.accent, 16, 1f)
+            val ur = LinearLayout(this)
+            ur.orientation = HORIZ
+            ur.gravity = Gravity.CENTER_VERTICAL
+            val ut = LinearLayout(this)
+            ut.orientation = VERT
+            ut.addView(tx("Update available · v${availUpd.versionName}", 14.5f, pal.accent, true))
+            val bDate = if (availUpd.buildDate.isNotBlank()) " · ${availUpd.buildDate}" else ""
+            ut.addView(tx("${availUpd.trackLabel}$bDate", 12f, pal.sub), 2)
+            ur.addView(ut, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+            ur.addView(pillAction("Update", true, pal.accent) { showUpdateSheet(availUpd, autoTriggered = false) })
+            updBanner.add(ur)
+            col.add(updBanner, 10)
+        }
         val mode = P.mode(this)
 
         val gen = ArrayList<View>()
@@ -2885,12 +2947,25 @@ class MainActivity : Activity() {
         }, 10)
         col.add(dataCard, 12)
 
+        val updBadge = if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
+            "v${availUpd.versionName} ready"
+        } else {
+            "Check"
+        }
         cardSection(
             col,
             "About",
             row("Version", ver(), null),
             row("Version date", AppUpdater.buildDateLabel(this), null),
-            row("Check for updates", "Download latest compatible APK in-app") { checkUpdatesManually() },
+            controlRow(
+                "Check for updates",
+                if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
+                    "New release v${availUpd.versionName} ready to install"
+                } else {
+                    "Download latest compatible APK in-app"
+                },
+                pillAction(updBadge, true, pal.accent) { checkUpdatesManually() }
+            ),
             row("Developer", "Always ON", null),
             linkRow("GitHub", "omsn1528", 9, "https://github.com/omsn1528"),
             row("Privacy", "Local usage · GitHub updates") { privacySheet() }
@@ -2900,18 +2975,29 @@ class MainActivity : Activity() {
 
     private fun maybeAutoCheckUpdate() {
         val now = System.currentTimeMillis()
-        if (now - lastAutoUpdateAttemptMs < 15 * 60_000L) return
+        if (lastAutoUpdateAttemptMs != 0L && now - lastAutoUpdateAttemptMs < 15 * 60_000L) return
         if (!AppUpdater.isOnline(this)) return
-        lastAutoUpdateAttemptMs = now
         bgExec.execute {
             val res = AppUpdater.checkForUpdate(this)
-            if (res is UpdateCheckState.Available &&
-                AppUpdater.sessionDismissedVersion != res.manifest.versionCode
-            ) {
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && !onboarding) {
-                        showUpdateSheet(res.manifest, autoTriggered = true)
+            when (res) {
+                is UpdateCheckState.Available -> {
+                    lastAutoUpdateAttemptMs = System.currentTimeMillis()
+                    cachedAvailableUpdate = res.manifest
+                    if (AppUpdater.sessionDismissedVersion != res.manifest.versionCode) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && !onboarding) {
+                                if (tab == 4) show(4)
+                                showUpdateSheet(res.manifest, autoTriggered = true)
+                            }
+                        }
                     }
+                }
+                is UpdateCheckState.UpToDate -> {
+                    lastAutoUpdateAttemptMs = System.currentTimeMillis()
+                    cachedAvailableUpdate = null
+                }
+                is UpdateCheckState.Error -> {
+                    // Allow retry on next resume
                 }
             }
         }
@@ -2930,10 +3016,12 @@ class MainActivity : Activity() {
                     if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
                     when (res) {
                         is UpdateCheckState.Available -> {
+                            cachedAvailableUpdate = res.manifest
                             dlg.dismiss()
                             showUpdateSheet(res.manifest, autoTriggered = false)
                         }
                         is UpdateCheckState.UpToDate -> {
+                            cachedAvailableUpdate = null
                             statusTv.text = "You're already on the latest version (v${res.currentVersionName})."
                             statusTv.setTextColor(pal.good)
                         }
