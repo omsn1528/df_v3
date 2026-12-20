@@ -134,6 +134,7 @@ class MainActivity : Activity() {
     private var lastX = -1L
     private var lastT = 0L
     @Volatile private var loadSeq = 0L
+    @Volatile private var updateSheetOpen = false
 
     companion object {
         const val Context_CONNECTIVITY = android.content.Context.CONNECTIVITY_SERVICE
@@ -284,9 +285,7 @@ class MainActivity : Activity() {
             LiveMonitorService.sync(this)
             SmartMonitorController.sync(this)
             load()
-            if (cachedAvailableUpdate == null && lastAutoUpdateAttemptMs == 0L) {
-                maybeAutoCheckUpdate()
-            }
+            maybeAutoCheckUpdate()
             if (tab == 0 && more) startSpeed()
         }
     }
@@ -2558,7 +2557,10 @@ class MainActivity : Activity() {
         val sp = P.sp(this)
         col.add(tx("Settings", 22f, pal.text, true))
         val availUpd = cachedAvailableUpdate
-        if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
+        val updateReadyUnmuted = availUpd != null &&
+            availUpd.versionCode > AppUpdater.currentVersionCode(this) &&
+            !AppUpdater.shouldSuppressAutoPrompt(this, availUpd.versionCode)
+        if (updateReadyUnmuted && availUpd != null) {
             val updBanner = card(14)
             updBanner.background = roundStroke(pal.tint, pal.accent, 16, 1f)
             val ur = LinearLayout(this)
@@ -2947,10 +2949,17 @@ class MainActivity : Activity() {
         }, 10)
         col.add(dataCard, 12)
 
-        val updBadge = if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
+        val reminderSummary = AppUpdater.activeReminderSummary(this, availUpd?.versionCode ?: 0L)
+        val updBadge = if (updateReadyUnmuted && availUpd != null) {
             "v${availUpd.versionName} ready"
         } else {
             "Check"
+        }
+        val updSub = when {
+            reminderSummary != null -> reminderSummary
+            availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this) ->
+                "New release v${availUpd.versionName} ready to install"
+            else -> "Download latest compatible APK in-app"
         }
         cardSection(
             col,
@@ -2959,11 +2968,7 @@ class MainActivity : Activity() {
             row("Version date", AppUpdater.buildDateLabel(this), null),
             controlRow(
                 "Check for updates",
-                if (availUpd != null && availUpd.versionCode > AppUpdater.currentVersionCode(this)) {
-                    "New release v${availUpd.versionName} ready to install"
-                } else {
-                    "Download latest compatible APK in-app"
-                },
+                updSub,
                 pillAction(updBadge, true, pal.accent) { checkUpdatesManually() }
             ),
             row("Developer", "Always ON", null),
@@ -2974,6 +2979,14 @@ class MainActivity : Activity() {
     }
 
     private fun maybeAutoCheckUpdate() {
+        if (onboarding || isFinishing || isDestroyed || updateSheetOpen) return
+        val cached = cachedAvailableUpdate
+        if (cached != null && cached.versionCode > AppUpdater.currentVersionCode(this)) {
+            if (!AppUpdater.shouldSuppressAutoPrompt(this, cached.versionCode)) {
+                showUpdateSheet(cached, autoTriggered = true)
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         if (lastAutoUpdateAttemptMs != 0L && now - lastAutoUpdateAttemptMs < 15 * 60_000L) return
         if (!AppUpdater.isOnline(this)) return
@@ -2983,9 +2996,9 @@ class MainActivity : Activity() {
                 is UpdateCheckState.Available -> {
                     lastAutoUpdateAttemptMs = System.currentTimeMillis()
                     cachedAvailableUpdate = res.manifest
-                    if (AppUpdater.sessionDismissedVersion != res.manifest.versionCode) {
+                    if (!AppUpdater.shouldSuppressAutoPrompt(this, res.manifest.versionCode)) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed && !onboarding) {
+                            if (!isFinishing && !isDestroyed && !onboarding && !updateSheetOpen) {
                                 if (tab == 4) show(4)
                                 showUpdateSheet(res.manifest, autoTriggered = true)
                             }
@@ -3036,7 +3049,21 @@ class MainActivity : Activity() {
     }
 
     private fun showUpdateSheet(manifest: UpdateManifest, autoTriggered: Boolean) {
+        if (updateSheetOpen || isFinishing || isDestroyed) return
+        updateSheetOpen = true
         showSheet { dlg, sheet ->
+            var explicitChoice = false
+            @Volatile var downloading = false
+            @Volatile var downloadCancelled = false
+
+            dlg.setOnDismissListener { updateSheetOpen = false }
+            dlg.setOnCancelListener {
+                if (autoTriggered && !explicitChoice && !downloading) {
+                    AppUpdater.applyReminder(this, manifest.versionCode, UpdateReminder.LATER)
+                    if (tab == 4) show(4)
+                }
+            }
+
             val dateTxt = if (manifest.buildDate.isNotBlank()) " · ${manifest.buildDate}" else ""
             sheetHead(dlg, sheet, "Update available · v${manifest.versionName}", "${manifest.trackLabel}$dateTxt")
 
@@ -3074,6 +3101,39 @@ class MainActivity : Activity() {
             sheet.add(logToggle, 12)
             sheet.add(logBox, 8)
 
+            // Deferral / Reminder options
+            val remindBox = LinearLayout(this)
+            remindBox.orientation = VERT
+            remindBox.addView(tx("Remind me later", 12f, pal.sub, true))
+            fun pickReminder(r: UpdateReminder, msg: String) {
+                explicitChoice = true
+                AppUpdater.applyReminder(this, manifest.versionCode, r)
+                dlg.dismiss()
+                if (tab == 4) show(4)
+                toast(msg)
+            }
+            val row1 = LinearLayout(this).apply { orientation = HORIZ }
+            val cTomorrow = pillAction("Tomorrow", false, pal.text) {
+                pickReminder(UpdateReminder.TOMORROW, "We'll remind you tomorrow.")
+            }
+            val c3Days = pillAction("In 3 days", false, pal.text) {
+                pickReminder(UpdateReminder.THREE_DAYS, "We'll remind you in 3 days.")
+            }
+            val cNextWeek = pillAction("Next week", false, pal.text) {
+                pickReminder(UpdateReminder.NEXT_WEEK, "We'll remind you next week.")
+            }
+            val cSkip = pillAction("Skip v${manifest.versionName}", false, pal.sub) {
+                pickReminder(UpdateReminder.SKIP_VERSION, "Skipped v${manifest.versionName}. You can still update from Settings.")
+            }
+            row1.addView(cTomorrow, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+            row1.addView(c3Days, LinearLayout.LayoutParams(WRAP, WRAP))
+            val row2 = LinearLayout(this).apply { orientation = HORIZ }
+            row2.addView(cNextWeek, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+            row2.addView(cSkip, LinearLayout.LayoutParams(WRAP, WRAP))
+            remindBox.addView(row1, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            remindBox.addView(row2, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            sheet.add(remindBox, 12)
+
             // Download progress UI (revealed on Update Now)
             val progWrap = LinearLayout(this)
             progWrap.orientation = VERT
@@ -3088,21 +3148,44 @@ class MainActivity : Activity() {
 
             val btns = LinearLayout(this)
             btns.orientation = HORIZ
-            val laterBtn = btn(if (autoTriggered) "Later" else "Close") {
-                if (autoTriggered) AppUpdater.sessionDismissedVersion = manifest.versionCode
+            lateinit var laterBtn: TextView
+            laterBtn = btn(if (autoTriggered) "Later" else "Close") {
+                if (downloading) {
+                    downloadCancelled = true
+                    progTv.text = "Cancelling download…"
+                    return@btn
+                }
+                explicitChoice = true
+                if (autoTriggered) {
+                    AppUpdater.applyReminder(this, manifest.versionCode, UpdateReminder.LATER)
+                    if (tab == 4) show(4)
+                }
                 dlg.dismiss()
             }
             val updateBtn = btn("Update now", true) {}
             updateBtn.setOnClickListener {
+                if (downloading) return@setOnClickListener
+                explicitChoice = true
+                downloading = true
+                downloadCancelled = false
+                AppUpdater.clearReminder(this)
+                dlg.setCancelable(false)
+                remindBox.visibility = View.GONE
+                laterBtn.text = "Cancel"
                 updateBtn.isEnabled = false
                 updateBtn.alpha = 0.6f
                 progWrap.visibility = View.VISIBLE
                 progBar.setFraction(0.02f)
+                progTv.setTextColor(pal.sub)
                 progTv.text = "Downloading ${manifest.trackLabel}…"
                 Thread {
-                    val result = AppUpdater.downloadApk(this, manifest) { doneBytes, totalBytes, pct ->
+                    val result = AppUpdater.downloadApk(
+                        this,
+                        manifest,
+                        isCancelled = { downloadCancelled }
+                    ) { doneBytes, totalBytes, pct ->
                         runOnUiThread {
-                            if (!dlg.isShowing) return@runOnUiThread
+                            if (!dlg.isShowing || downloadCancelled) return@runOnUiThread
                             progBar.setFraction((pct / 100f).coerceIn(0.02f, 1f))
                             val totStr = if (totalBytes > 0L) " / ${fmt(this, totalBytes)}" else ""
                             progTv.text = "Downloading… ${fmt(this, doneBytes)}$totStr ($pct%)"
@@ -3110,7 +3193,19 @@ class MainActivity : Activity() {
                         }
                     }
                     runOnUiThread {
+                        downloading = false
+                        dlg.setCancelable(true)
                         if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                        laterBtn.text = if (autoTriggered) "Later" else "Close"
+                        if (downloadCancelled) {
+                            remindBox.visibility = View.VISIBLE
+                            progWrap.visibility = View.GONE
+                            updateBtn.isEnabled = true
+                            updateBtn.alpha = 1f
+                            updateBtn.text = "Update now"
+                            toast("Update download cancelled.")
+                            return@runOnUiThread
+                        }
                         result.onSuccess { apkFile ->
                             progBar.setFraction(1f)
                             if (!AppUpdater.canInstallPackages(this)) {
@@ -3134,6 +3229,7 @@ class MainActivity : Activity() {
                                 }
                             }
                         }.onFailure { err ->
+                            remindBox.visibility = View.VISIBLE
                             progTv.text = err.message ?: "Download failed. Please try again."
                             progTv.setTextColor(pal.bad)
                             updateBtn.isEnabled = true

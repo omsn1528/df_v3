@@ -1101,6 +1101,10 @@
             <span><strong>Full App Controls &amp; Interactive Analytics:</strong> Dual-SIM/Wi-Fi toggles, search/sort, threshold grouping, unhide manager, and clickable 7-day / billing month / hourly charts.</span>
           </li>
         </ul>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--shell-border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--shell-sub);"><strong>Preview Test:</strong> Test the in-app update popup, snooze reminders &amp; progress bar.</span>
+          <button type="button" class="btn-df tint" id="previewDemoUpdateBtn">Open Update Popup Demo</button>
+        </div>
       </div>
     </div>
 
@@ -1208,7 +1212,14 @@
           wTheme: 'dark', // dark | light | trans-dark
           wAccent: '#3db2ff',
           wPrivacy: false,
-          modal: null, // { type: 'app', uid } | { type: 'record', id } | { type: 'compare' } | { type: 'confirmClear' } | { type: 'hiddenApps' } | { type: 'obLimit' } | { type: 'obHours' }
+          demoInstalledVersionCode: 109,
+          demoInstalledVersionName: '2.3',
+          demoRemoteVersionCode: 110,
+          demoRemoteVersionName: '2.4',
+          demoSnoozeUntil: 0,
+          demoSnoozeLabel: '',
+          demoSkippedVersion: 0,
+          modal: null, // { type: 'app', uid } | { type: 'record', id } | { type: 'compare' } | { type: 'confirmClear' } | { type: 'hiddenApps' } | { type: 'obLimit' } | { type: 'obHours' } | { type: 'demoUpdate', ... }
         };
       }
 
@@ -1225,6 +1236,41 @@
 
       let state = loadState();
       let toastTimer = null;
+      let demoDlTimer = null;
+
+      function shouldSuppressDemoPrompt(now = Date.now()) {
+        if ((state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110)) return true;
+        if ((state.demoSnoozeUntil || 0) > now) return true;
+        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 110)) return true;
+        return false;
+      }
+
+      function demoReminderSummary(now = Date.now()) {
+        if ((state.demoSnoozeUntil || 0) > now) {
+          const d = new Date(state.demoSnoozeUntil);
+          const dateTxt = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          return `${state.demoSnoozeLabel || 'Snoozed'} · Reminds ${dateTxt}`;
+        }
+        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 110)) {
+          return `Skipped v${state.demoRemoteVersionName || '2.4'} for auto-popups`;
+        }
+        return null;
+      }
+
+      function openDemoUpdateModal(autoTriggered = false) {
+        if (demoDlTimer) { clearInterval(demoDlTimer); demoDlTimer = null; }
+        state.modal = {
+          type: 'demoUpdate',
+          autoTriggered,
+          changelogOpen: true,
+          downloading: false,
+          pct: 0,
+          doneMb: 0,
+          totalMb: 2.74,
+          verified: false,
+        };
+        renderModal();
+      }
 
       function saveState() {
         try {
@@ -2086,9 +2132,18 @@
 
           <div class="df-card">
             <div class="df-card-title"><span>About</span></div>
-            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">2.3</span></div>
+            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">${esc(state.demoInstalledVersionName || '2.3')}</span></div>
             <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">20 Dec 2026</span></div>
-            <div class="field-row"><span>Check for updates</span><span style="color:var(--df-accent);font-weight:650;">GitHub Releases</span></div>
+            <div class="field-row">
+              <div>
+                <div>Check for updates</div>
+                <div style="font-size:11px;color:var(--df-sub)">${esc(demoReminderSummary() || ((state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110) ? 'Up to date (Demo)' : 'Preview test: v2.4 update demo'))}</div>
+              </div>
+              <span style="display:flex;gap:6px;align-items:center;">
+                ${(demoReminderSummary() || (state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110)) ? `<button class="btn-df subtle" id="btnResetDemoUpdate" style="font-size:11px;padding:5px 8px;">Reset</button>` : ''}
+                <button class="btn-df tint" id="btnCheckUpdates" style="font-size:11.5px;padding:5px 10px;">${shouldSuppressDemoPrompt() ? 'Check' : 'v2.4 Demo'}</button>
+              </span>
+            </div>
           </div>
         `;
       }
@@ -2424,6 +2479,77 @@
               </div>
             </div>
           `;
+        } else if (state.modal.type === 'demoUpdate') {
+          const m = state.modal;
+          const upToDate = (state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110);
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(168,100,0,0.14);color:var(--df-warn);font-size:10.5px;font-weight:750;padding:4px 9px;border-radius:8px;margin-bottom:10px;">
+                  <span>PREVIEW TEST · GOOGLE AI STUDIO DEMO ONLY</span>
+                </div>
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:17px;font-weight:750;">${upToDate ? 'Already up to date · v2.4' : 'Update available · v2.4'}</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">${upToDate ? 'Simulated install complete for preview testing' : 'Signed Release APK · Simulated new release (current v2.3)'}</div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+
+                <div style="background:var(--df-bg);border:1px solid var(--df-line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Installed version</span><strong>v${esc(state.demoInstalledVersionName || '2.3')}</strong></div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Available update</span><strong>v2.4 (build 110)</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--df-sub);">Package size</span><strong>2.74 MB</strong></div>
+                </div>
+
+                <button type="button" class="btn-df tint" id="demoChangelogBtn" style="font-size:11.5px;padding:5px 10px;margin-bottom:8px;">
+                  ${m.changelogOpen ? 'Hide changelog ▲' : 'View changelog ▾'}
+                </button>
+                ${m.changelogOpen ? `
+                  <div style="background:var(--df-tint);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:11.5px;">
+                    <div style="font-weight:700;color:var(--df-accent);margin-bottom:4px;">What's new in v2.4 (Demo)</div>
+                    <div>• Smooth in-app signed APK updates with live progress</div>
+                    <div>• Smart update reminders (Tomorrow, 3 days, Next week, Skip)</div>
+                    <div>• Batched hourly analytics &amp; persistent Settings scroll</div>
+                  </div>
+                ` : ''}
+
+                ${(!upToDate && !m.downloading && !m.verified) ? `
+                  <div style="margin-bottom:12px;">
+                    <div style="font-size:11.5px;font-weight:700;color:var(--df-sub);margin-bottom:6px;">Remind me later</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <button type="button" class="btn-df subtle" data-demo-remind="tomorrow" style="font-size:11.5px;padding:6px 10px;">Tomorrow</button>
+                      <button type="button" class="btn-df subtle" data-demo-remind="3days" style="font-size:11.5px;padding:6px 10px;">In 3 days</button>
+                      <button type="button" class="btn-df subtle" data-demo-remind="nextweek" style="font-size:11.5px;padding:6px 10px;">Next week</button>
+                      <button type="button" class="btn-df subtle" data-demo-remind="skip" style="font-size:11.5px;padding:6px 10px;color:var(--df-sub);">Skip v2.4</button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${(m.downloading || m.verified) ? `
+                  <div style="margin-bottom:12px;">
+                    <div class="prog-track" style="height:8px;margin-bottom:6px;">
+                      <div class="prog-fill" style="width:${Math.max(4, m.pct)}%;background:${m.verified ? 'var(--df-good)' : 'var(--df-accent)'};transition:width 0.12s linear;"></div>
+                    </div>
+                    <div style="font-size:11.5px;color:${m.verified ? 'var(--df-good)' : 'var(--df-sub)'};font-weight:${m.verified ? '700' : '500'};">
+                      ${m.verified ? 'Verified SHA-256! Ready for Android package installer.' : `Downloading Signed Release APK… ${m.doneMb.toFixed(2)} MB / ${m.totalMb.toFixed(2)} MB (${m.pct}%)`}
+                    </div>
+                  </div>
+                ` : ''}
+
+                <div style="display:grid;grid-template-columns:${upToDate ? '1fr' : '1fr 1fr'};gap:8px;">
+                  ${upToDate ? `
+                    <button type="button" class="btn-df subtle" id="demoResetFromModalBtn">Reset Demo to v2.3</button>
+                  ` : `
+                    <button type="button" class="btn-df subtle" id="demoLaterBtn">${m.downloading ? 'Cancel' : (m.autoTriggered ? 'Later' : 'Close')}</button>
+                    <button type="button" class="btn-df accent" id="demoUpdateNowBtn" ${m.downloading ? 'disabled style="opacity:0.6;"' : ''}>
+                      ${m.verified ? 'Complete Demo Install' : (m.downloading ? 'Downloading…' : 'Update now')}
+                    </button>
+                  `}
+                </div>
+              </div>
+            </div>
+          `;
         }
 
         wireModalHandlers();
@@ -2433,13 +2559,120 @@
         const backdrop = document.getElementById('modalBackdrop');
         if (backdrop) {
           backdrop.onclick = (e) => {
-            if (e.target === backdrop) { state.modal = null; renderModal(); }
+            if (e.target === backdrop && !state.modal?.downloading) {
+              if (demoDlTimer) { clearInterval(demoDlTimer); demoDlTimer = null; }
+              state.modal = null; renderModal();
+            }
           };
         }
         const closeBtn = document.getElementById('closeModalBtn');
-        if (closeBtn) closeBtn.onclick = () => { state.modal = null; renderModal(); };
+        if (closeBtn) closeBtn.onclick = () => {
+          if (demoDlTimer) { clearInterval(demoDlTimer); demoDlTimer = null; }
+          state.modal = null; renderModal();
+        };
         const closeAction = document.getElementById('closeModalActionBtn');
         if (closeAction) closeAction.onclick = () => { state.modal = null; renderModal(); };
+
+        if (state.modal?.type === 'demoUpdate') {
+          const chBtn = document.getElementById('demoChangelogBtn');
+          if (chBtn) chBtn.onclick = () => { state.modal.changelogOpen = !state.modal.changelogOpen; renderModal(); };
+
+          document.querySelectorAll('[data-demo-remind]').forEach(btn => {
+            btn.onclick = () => {
+              const kind = btn.dataset.demoRemind;
+              const now = Date.now();
+              if (kind === 'tomorrow') {
+                state.demoSnoozeUntil = now + 24 * 3600 * 1000;
+                state.demoSnoozeLabel = 'Tomorrow';
+                showToast('Demo reminder set: Tomorrow (24h)');
+              } else if (kind === '3days') {
+                state.demoSnoozeUntil = now + 3 * 86400 * 1000;
+                state.demoSnoozeLabel = 'In 3 days';
+                showToast('Demo reminder set: In 3 days');
+              } else if (kind === 'nextweek') {
+                state.demoSnoozeUntil = now + 7 * 86400 * 1000;
+                state.demoSnoozeLabel = 'Next week';
+                showToast('Demo reminder set: Next week (suppressed 7 days)');
+              } else if (kind === 'skip') {
+                state.demoSkippedVersion = state.demoRemoteVersionCode || 110;
+                state.demoSnoozeUntil = 0;
+                showToast('Demo: Skipped v2.4 for auto-popups');
+              }
+              state.modal = null;
+              saveState();
+              render();
+            };
+          });
+
+          const laterBtn = document.getElementById('demoLaterBtn');
+          if (laterBtn) laterBtn.onclick = () => {
+            if (state.modal?.downloading) {
+              if (demoDlTimer) { clearInterval(demoDlTimer); demoDlTimer = null; }
+              state.modal.downloading = false;
+              state.modal.pct = 0;
+              state.modal.doneMb = 0;
+              showToast('Demo download cancelled');
+              renderModal();
+              return;
+            }
+            if (state.modal?.autoTriggered) {
+              state.demoSnoozeUntil = Date.now() + 12 * 3600 * 1000;
+              state.demoSnoozeLabel = 'Later (12h)';
+              showToast('Demo snoozed for 12 hours');
+            }
+            state.modal = null;
+            saveState();
+            render();
+          };
+
+          const updBtn = document.getElementById('demoUpdateNowBtn');
+          if (updBtn) updBtn.onclick = () => {
+            if (state.modal?.downloading) return;
+            if (state.modal?.verified) {
+              state.demoInstalledVersionCode = state.demoRemoteVersionCode || 110;
+              state.demoInstalledVersionName = state.demoRemoteVersionName || '2.4';
+              state.demoSnoozeUntil = 0;
+              state.demoSkippedVersion = 0;
+              state.modal = null;
+              saveState();
+              showToast('Demo updated to v2.4! Use Reset in About to test again.');
+              render();
+              return;
+            }
+            state.demoSnoozeUntil = 0;
+            state.demoSkippedVersion = 0;
+            state.modal.downloading = true;
+            state.modal.pct = 4;
+            state.modal.doneMb = 0.11;
+            renderModal();
+            if (demoDlTimer) clearInterval(demoDlTimer);
+            demoDlTimer = setInterval(() => {
+              if (!state.modal || state.modal.type !== 'demoUpdate' || !state.modal.downloading) {
+                clearInterval(demoDlTimer); demoDlTimer = null;
+                return;
+              }
+              state.modal.pct = Math.min(100, state.modal.pct + 12);
+              state.modal.doneMb = Number(((state.modal.totalMb * state.modal.pct) / 100).toFixed(2));
+              if (state.modal.pct >= 100) {
+                clearInterval(demoDlTimer); demoDlTimer = null;
+                state.modal.downloading = false;
+                state.modal.verified = true;
+              }
+              renderModal();
+            }, 180);
+          };
+
+          const resetFromModal = document.getElementById('demoResetFromModalBtn');
+          if (resetFromModal) resetFromModal.onclick = () => {
+            state.demoInstalledVersionCode = 109;
+            state.demoInstalledVersionName = '2.3';
+            state.demoSnoozeUntil = 0;
+            state.demoSnoozeLabel = '';
+            state.demoSkippedVersion = 0;
+            saveState();
+            openDemoUpdateModal(true);
+          };
+        }
 
         // App modal bar clicks
         document.querySelectorAll('[data-bar-group="appHour"]').forEach(el => {
@@ -2961,6 +3194,21 @@
           if (privBtn) privBtn.onclick = () => {
             state.modal = { type: 'privacy' }; renderModal();
           };
+          const chkUpdBtn = document.getElementById('btnCheckUpdates');
+          if (chkUpdBtn) chkUpdBtn.onclick = () => {
+            openDemoUpdateModal(false);
+          };
+          const rstUpdBtn = document.getElementById('btnResetDemoUpdate');
+          if (rstUpdBtn) rstUpdBtn.onclick = () => {
+            state.demoInstalledVersionCode = 109;
+            state.demoInstalledVersionName = '2.3';
+            state.demoSnoozeUntil = 0;
+            state.demoSnoozeLabel = '';
+            state.demoSkippedVersion = 0;
+            saveState();
+            showToast('Demo update reminder cleared');
+            render();
+          };
         }
       }
 
@@ -3221,7 +3469,15 @@
       }
       refreshArtifacts(0);
 
+      const demoTriggerBtn = document.getElementById('previewDemoUpdateBtn');
+      if (demoTriggerBtn) {
+        demoTriggerBtn.onclick = () => openDemoUpdateModal(true);
+      }
+
       render();
+      if (state.onboarded && !shouldSuppressDemoPrompt()) {
+        openDemoUpdateModal(true);
+      }
     })();
   </script>
 </body>

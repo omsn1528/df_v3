@@ -16,6 +16,33 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+enum class UpdateReminder(val label: String, val durationMs: Long) {
+    LATER("Later (12h)", 12L * 3_600_000L),
+    TOMORROW("Tomorrow", 24L * 3_600_000L),
+    THREE_DAYS("In 3 days", 3L * 86_400_000L),
+    NEXT_WEEK("Next week", 7L * 86_400_000L),
+    SKIP_VERSION("Skip version", -1L)
+}
+
+object UpdateSnoozePolicy {
+    fun shouldSuppressAutoPrompt(
+        nowMs: Long,
+        snoozeUntilMs: Long,
+        skippedVersionCode: Long,
+        sessionDismissedVersion: Long,
+        remoteVersionCode: Long
+    ): Boolean {
+        if (remoteVersionCode <= 0L) return true
+        if (snoozeUntilMs > nowMs) return true
+        if (skippedVersionCode >= remoteVersionCode) return true
+        if (sessionDismissedVersion == remoteVersionCode) return true
+        return false
+    }
+
+    fun snoozeUntilFor(reminder: UpdateReminder, nowMs: Long): Long =
+        if (reminder.durationMs > 0L) nowMs + reminder.durationMs else 0L
+}
+
 data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
@@ -45,11 +72,82 @@ object AppUpdater {
     private const val RELEASE_TAG_FALLBACK_APK =
         "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-signed.apk"
 
+    private const val KEY_SNOOZE_UNTIL = "upd_snooze_until"
+    private const val KEY_SNOOZE_LABEL = "upd_snooze_lbl"
+    private const val KEY_SKIPPED_VER = "upd_skipped_ver"
+
     @Volatile
     var sessionDismissedVersion: Long = -1L
 
     @Volatile
     var pendingInstallFile: File? = null
+
+    fun shouldSuppressAutoPrompt(
+        c: Context,
+        remoteVersionCode: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val sp = P.sp(c)
+        return UpdateSnoozePolicy.shouldSuppressAutoPrompt(
+            nowMs = nowMs,
+            snoozeUntilMs = sp.getLong(KEY_SNOOZE_UNTIL, 0L),
+            skippedVersionCode = sp.getLong(KEY_SKIPPED_VER, 0L),
+            sessionDismissedVersion = sessionDismissedVersion,
+            remoteVersionCode = remoteVersionCode
+        )
+    }
+
+    fun applyReminder(
+        c: Context,
+        remoteVersionCode: Long,
+        reminder: UpdateReminder,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        sessionDismissedVersion = remoteVersionCode
+        val ed = P.sp(c).edit()
+        if (reminder == UpdateReminder.SKIP_VERSION) {
+            ed.putLong(KEY_SKIPPED_VER, remoteVersionCode)
+                .remove(KEY_SNOOZE_UNTIL)
+                .remove(KEY_SNOOZE_LABEL)
+        } else {
+            ed.putLong(KEY_SNOOZE_UNTIL, UpdateSnoozePolicy.snoozeUntilFor(reminder, nowMs))
+                .putString(KEY_SNOOZE_LABEL, reminder.label)
+        }
+        ed.apply()
+    }
+
+    fun clearReminder(c: Context) {
+        sessionDismissedVersion = -1L
+        P.sp(c).edit()
+            .remove(KEY_SNOOZE_UNTIL)
+            .remove(KEY_SNOOZE_LABEL)
+            .remove(KEY_SKIPPED_VER)
+            .apply()
+    }
+
+    fun activeReminderSummary(
+        c: Context,
+        remoteVersionCode: Long = 0L,
+        nowMs: Long = System.currentTimeMillis()
+    ): String? {
+        val sp = P.sp(c)
+        val until = sp.getLong(KEY_SNOOZE_UNTIL, 0L)
+        if (until > nowMs) {
+            val lbl = sp.getString(KEY_SNOOZE_LABEL, null)?.takeIf { it.isNotBlank() } ?: "Snoozed"
+            val fmtDate = try {
+                java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault())
+                    .format(java.util.Date(until))
+            } catch (_: Exception) {
+                ""
+            }
+            return if (fmtDate.isNotBlank()) "$lbl · Reminds $fmtDate" else "$lbl reminder active"
+        }
+        val skipped = sp.getLong(KEY_SKIPPED_VER, 0L)
+        if (skipped > 0L && (remoteVersionCode <= 0L || skipped >= remoteVersionCode)) {
+            return "Auto-popup skipped for build $skipped"
+        }
+        return null
+    }
 
     fun currentVersionCode(c: Context): Long {
         return try {
@@ -189,6 +287,7 @@ object AppUpdater {
     fun downloadApk(
         c: Context,
         manifest: UpdateManifest,
+        isCancelled: () -> Boolean = { false },
         onProgress: (downloadedBytes: Long, totalBytes: Long, pct: Int) -> Unit
     ): Result<File> {
         var conn: HttpURLConnection? = null
@@ -215,6 +314,9 @@ object AppUpdater {
                 FileOutputStream(tmpFile).use { fos ->
                     val buf = ByteArray(16 * 1024)
                     while (true) {
+                        if (isCancelled()) {
+                            throw java.util.concurrent.CancellationException("Download cancelled")
+                        }
                         val n = input.read(buf)
                         if (n <= 0) break
                         fos.write(buf, 0, n)
@@ -231,6 +333,10 @@ object AppUpdater {
                 }
             }
 
+            if (isCancelled()) {
+                tmpFile.delete()
+                return Result.failure(java.util.concurrent.CancellationException("Download cancelled"))
+            }
             if (downloaded < 50_000L) {
                 tmpFile.delete()
                 return Result.failure(IllegalStateException("Downloaded APK is incomplete ($downloaded B)."))
