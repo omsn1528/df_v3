@@ -3053,12 +3053,12 @@ class MainActivity : Activity() {
         updateSheetOpen = true
         showSheet { dlg, sheet ->
             var explicitChoice = false
-            @Volatile var downloading = false
-            @Volatile var downloadCancelled = false
+            val downloading = java.util.concurrent.atomic.AtomicBoolean(false)
+            val downloadCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
 
             dlg.setOnDismissListener { updateSheetOpen = false }
             dlg.setOnCancelListener {
-                if (autoTriggered && !explicitChoice && !downloading) {
+                if (autoTriggered && !explicitChoice && !downloading.get()) {
                     AppUpdater.applyReminder(this, manifest.versionCode, UpdateReminder.LATER)
                     if (tab == 4) show(4)
                 }
@@ -3150,8 +3150,8 @@ class MainActivity : Activity() {
             btns.orientation = HORIZ
             lateinit var laterBtn: TextView
             laterBtn = btn(if (autoTriggered) "Later" else "Close") {
-                if (downloading) {
-                    downloadCancelled = true
+                if (downloading.get()) {
+                    downloadCancelled.set(true)
                     progTv.text = "Cancelling download…"
                     return@btn
                 }
@@ -3164,10 +3164,10 @@ class MainActivity : Activity() {
             }
             val updateBtn = btn("Update now", true) {}
             updateBtn.setOnClickListener {
-                if (downloading) return@setOnClickListener
+                if (downloading.get()) return@setOnClickListener
                 explicitChoice = true
-                downloading = true
-                downloadCancelled = false
+                downloading.set(true)
+                downloadCancelled.set(false)
                 AppUpdater.clearReminder(this)
                 dlg.setCancelable(false)
                 remindBox.visibility = View.GONE
@@ -3182,10 +3182,10 @@ class MainActivity : Activity() {
                     val result = AppUpdater.downloadApk(
                         this,
                         manifest,
-                        isCancelled = { downloadCancelled }
+                        isCancelled = { downloadCancelled.get() }
                     ) { doneBytes, totalBytes, pct ->
                         runOnUiThread {
-                            if (!dlg.isShowing || downloadCancelled) return@runOnUiThread
+                            if (!dlg.isShowing || downloadCancelled.get()) return@runOnUiThread
                             progBar.setFraction((pct / 100f).coerceIn(0.02f, 1f))
                             val totStr = if (totalBytes > 0L) " / ${fmt(this, totalBytes)}" else ""
                             progTv.text = "Downloading… ${fmt(this, doneBytes)}$totStr ($pct%)"
@@ -3193,11 +3193,11 @@ class MainActivity : Activity() {
                         }
                     }
                     runOnUiThread {
-                        downloading = false
+                        downloading.set(false)
                         dlg.setCancelable(true)
                         if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
                         laterBtn.text = if (autoTriggered) "Later" else "Close"
-                        if (downloadCancelled) {
+                        if (downloadCancelled.get()) {
                             remindBox.visibility = View.VISIBLE
                             progWrap.visibility = View.GONE
                             updateBtn.isEnabled = true
