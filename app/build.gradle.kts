@@ -46,7 +46,7 @@ android {
 
     defaultConfig {
         applicationId = "app.viday"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
         versionCode = project.findProperty("ciVersionCode")?.toString()?.toIntOrNull() ?: 5
         versionName = "2.3"
@@ -54,6 +54,21 @@ android {
             ?: LocalDate.now(ZoneOffset.UTC)
                 .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
         resValue("string", "build_date", buildDateStr)
+    }
+
+    val hasNativeLibs = file("src/main/jniLibs").takeIf { it.exists() }
+        ?.walkTopDown()
+        ?.any { it.isFile && it.extension == "so" } == true
+    val splitAbiRequested = project.findProperty("splitAbiApks")?.toString()?.equals("true", ignoreCase = true) == true
+    if (hasNativeLibs || splitAbiRequested) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("armeabi-v7a", "arm64-v8a", "x86_64")
+                isUniversalApk = true
+            }
+        }
     }
 
     signingConfigs {
@@ -98,6 +113,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+        isCoreLibraryDesugaringEnabled = true
     }
 
     lint {
@@ -107,6 +123,7 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.core:core-ktx:1.18.0")
     testImplementation("junit:junit:4.13.2")
 }

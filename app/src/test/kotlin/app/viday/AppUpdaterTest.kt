@@ -46,4 +46,75 @@ class AppUpdaterTest {
         assertTrue(UpdateSnoozePolicy.shouldSuppressAutoPrompt(now, 0L, skippedVersionCode = 110L, -1L, remoteVersionCode = 110L))
         assertFalse(UpdateSnoozePolicy.shouldSuppressAutoPrompt(now, 0L, skippedVersionCode = 110L, -1L, remoteVersionCode = 111L))
     }
+
+    @Test
+    fun resolverSelectsMatching64BitOr32BitAbiAndFallsBackToUniversal() {
+        val variants = mapOf(
+            "arm64-v8a" to AbiVariantSpec(
+                signedApkUrl = "https://example.com/signed-arm64.apk",
+                signedApkSize = 1000L,
+                signedApkSha256 = "AAA64",
+                debugApkUrl = "https://example.com/debug-arm64.apk",
+                debugApkSize = 2000L,
+                debugApkSha256 = "BBB64"
+            ),
+            "armeabi-v7a" to AbiVariantSpec(
+                signedApkUrl = "https://example.com/signed-arm32.apk",
+                signedApkSize = 900L,
+                signedApkSha256 = "AAA32",
+                debugApkUrl = "https://example.com/debug-arm32.apk",
+                debugApkSize = 1900L,
+                debugApkSha256 = "BBB32"
+            )
+        )
+
+        val arm64 = ApkArtifactResolver.resolve(
+            installedCertSha256 = "SIGNCERT",
+            supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+            signedCertSha256 = "SIGNCERT",
+            debugCertSha256 = "DBGCERT",
+            signedApkUrl = "https://example.com/signed-universal.apk",
+            signedApkSize = 1200L,
+            signedApkSha256 = "AAAUNI",
+            debugApkUrl = "https://example.com/debug-universal.apk",
+            debugApkSize = 2200L,
+            debugApkSha256 = "BBBUNI",
+            abiVariants = variants
+        )
+        assertEquals("https://example.com/signed-arm64.apk", arm64.apkUrl)
+        assertEquals("arm64-v8a", arm64.matchedAbi)
+        assertTrue(arm64.signatureCompatible)
+
+        val arm32 = ApkArtifactResolver.resolve(
+            installedCertSha256 = "DBGCERT",
+            supportedAbis = listOf("armeabi-v7a", "armeabi"),
+            signedCertSha256 = "SIGNCERT",
+            debugCertSha256 = "DBGCERT",
+            signedApkUrl = "https://example.com/signed-universal.apk",
+            signedApkSize = 1200L,
+            signedApkSha256 = "AAAUNI",
+            debugApkUrl = "https://example.com/debug-universal.apk",
+            debugApkSize = 2200L,
+            debugApkSha256 = "BBBUNI",
+            abiVariants = variants
+        )
+        assertEquals("https://example.com/debug-arm32.apk", arm32.apkUrl)
+        assertEquals("armeabi-v7a", arm32.matchedAbi)
+
+        val universalFallback = ApkArtifactResolver.resolve(
+            installedCertSha256 = "SIGNCERT",
+            supportedAbis = listOf("x86"),
+            signedCertSha256 = "SIGNCERT",
+            debugCertSha256 = "DBGCERT",
+            signedApkUrl = "https://example.com/signed-universal.apk",
+            signedApkSize = 1200L,
+            signedApkSha256 = "AAAUNI",
+            debugApkUrl = "",
+            debugApkSize = 0L,
+            debugApkSha256 = "",
+            abiVariants = emptyMap()
+        )
+        assertEquals("https://example.com/signed-universal.apk", universalFallback.apkUrl)
+        assertEquals("universal", universalFallback.matchedAbi)
+    }
 }

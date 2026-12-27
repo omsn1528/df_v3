@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -600,6 +601,7 @@ object Eng {
     // ---------- alerts & ongoing notification ----------
 
     fun ensureChannel(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel("alerts", "Data usage alerts", NotificationManager.IMPORTANCE_DEFAULT)
         ch.description = "Alerts you when usage crosses one of your chosen thresholds."
@@ -676,17 +678,18 @@ object Eng {
             }
         }
 
-        val b = android.app.Notification.Builder(c, "ongoing")
+        val b = NotificationCompat.Builder(c, "ongoing")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(accentCol)
-            .setStyle(android.app.Notification.DecoratedCustomViewStyle())
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(rv)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
         if (Build.VERSION.SDK_INT >= 31) {
-            b.setForegroundServiceBehavior(android.app.Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         }
         return b.build()
     }
@@ -755,34 +758,25 @@ object Eng {
         val line = "${fmt(c, alert.observedBps)}/s · ${fmt(c, alert.burstBytes)} in ${alert.durationSec}s"
         val big = "$appName used ${fmt(c, alert.burstBytes)} on mobile data in ${alert.durationSec}s (~${fmt(c, alert.observedBps)}/s, usual ~${fmt(c, alert.baselineBps)}/s)."
 
-        val okAction = android.app.Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat),
-            "OK",
-            okPi
-        ).build()
-
-        val stopAction = android.app.Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat),
-            "Stop App Data",
-            stopPi
-        ).build()
-
-        val n = android.app.Notification.Builder(c, HIGH_USAGE_CHANNEL)
+        val b = NotificationCompat.Builder(c, HIGH_USAGE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(0xFFD02F2F.toInt())
             .setSubText(sub)
             .setContentTitle(title)
             .setContentText(line)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(big))
-            .setCategory(android.app.Notification.CATEGORY_STATUS)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setShowWhen(true)
             .setWhen(System.currentTimeMillis())
-            .addAction(okAction)
-            .addAction(stopAction)
+            .addAction(R.drawable.ic_stat, "OK", okPi)
+            .addAction(R.drawable.ic_stat, "Stop App Data", stopPi)
             .setContentIntent(contentPi)
-            .build()
-        nm.notify(notifId, n)
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        }
+        nm.notify(notifId, b.build())
     }
 
     @Synchronized
@@ -837,15 +831,16 @@ object Eng {
             pct >= 75 -> 0xFFC47A00.toInt()
             else -> 0xFF0A84E6.toInt()
         }
-        val n = android.app.Notification.Builder(c, "alerts")
+        val n = NotificationCompat.Builder(c, "alerts")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(accentCol)
             .setSubText(if (test) "Test" else "Data alert")
             .setContentTitle(head)
             .setContentText(line)
             .setProgress(100, pct.coerceIn(0, 100), false)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(big))
-            .setCategory(android.app.Notification.CATEGORY_STATUS)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pi)

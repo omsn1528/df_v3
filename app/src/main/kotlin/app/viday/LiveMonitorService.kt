@@ -14,6 +14,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 
 /**
  * Lightweight ForegroundService for the Live Status Notification.
@@ -248,7 +249,7 @@ class LiveMonitorService : Service() {
             val intent = Intent(appCtx, LiveMonitorService::class.java)
             if (want) {
                 try {
-                    appCtx.startForegroundService(intent)
+                    ContextCompat.startForegroundService(appCtx, intent)
                 } catch (_: Exception) {
                     try {
                         Eng.updateOngoingNotification(appCtx)

@@ -2542,12 +2542,14 @@ class MainActivity : Activity() {
     }
 
     private fun pinWidget(cls: Class<*>, label: String) {
-        val mgr = AppWidgetManager.getInstance(this)
-        if (mgr.isRequestPinAppWidgetSupported) {
-            val ok = mgr.requestPinAppWidget(ComponentName(this, cls), null, null)
-            if (ok) {
-                toast("Confirm adding $label on your home screen.")
-                return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val mgr = AppWidgetManager.getInstance(this)
+            if (mgr.isRequestPinAppWidgetSupported) {
+                val ok = mgr.requestPinAppWidget(ComponentName(this, cls), null, null)
+                if (ok) {
+                    toast("Confirm adding $label on your home screen.")
+                    return
+                }
             }
         }
         toast("Long-press your home screen → Widgets → DataFlow to add $label.")

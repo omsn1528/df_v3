@@ -43,6 +43,98 @@ object UpdateSnoozePolicy {
         if (reminder.durationMs > 0L) nowMs + reminder.durationMs else 0L
 }
 
+data class AbiVariantSpec(
+    val signedApkUrl: String = "",
+    val signedApkSize: Long = 0L,
+    val signedApkSha256: String = "",
+    val debugApkUrl: String = "",
+    val debugApkSize: Long = 0L,
+    val debugApkSha256: String = ""
+)
+
+data class ResolvedApkArtifact(
+    val apkUrl: String,
+    val apkSize: Long,
+    val apkSha256: String,
+    val trackLabel: String,
+    val signatureCompatible: Boolean,
+    val matchedAbi: String
+)
+
+object ApkArtifactResolver {
+    fun resolve(
+        installedCertSha256: String,
+        supportedAbis: List<String>,
+        signedCertSha256: String,
+        debugCertSha256: String,
+        signedApkUrl: String,
+        signedApkSize: Long,
+        signedApkSha256: String,
+        debugApkUrl: String,
+        debugApkSize: Long,
+        debugApkSha256: String,
+        abiVariants: Map<String, AbiVariantSpec> = emptyMap()
+    ): ResolvedApkArtifact {
+        val myCert = installedCertSha256.uppercase()
+        val signedCert = signedCertSha256.uppercase()
+        val debugCert = debugCertSha256.uppercase()
+
+        val signedHasVariantUrl = abiVariants.values.any { it.signedApkUrl.isNotBlank() }
+        val signedReady = (signedApkUrl.isNotBlank() || signedHasVariantUrl) &&
+            (signedApkSize > 0L || signedCert.isNotBlank() || signedHasVariantUrl)
+        val debugHasVariantUrl = abiVariants.values.any { it.debugApkUrl.isNotBlank() }
+        val debugAvailable = debugApkUrl.isNotBlank() || debugHasVariantUrl
+
+        val useDebugTrack = (myCert.isNotEmpty() && myCert == debugCert && debugAvailable) ||
+            (!signedReady && debugAvailable)
+        val matchesSigned = myCert.isNotEmpty() && myCert == signedCert
+        val compatible = (useDebugTrack && (myCert == debugCert || myCert.isEmpty())) ||
+            matchesSigned || signedCert.isEmpty()
+
+        val normalizedAbis = supportedAbis.mapNotNull { raw ->
+            val a = raw.trim().lowercase()
+            when {
+                a.isEmpty() -> null
+                a == "armeabi" -> "armeabi-v7a"
+                else -> a
+            }
+        }.distinct()
+
+        var pickedAbi = "universal"
+        var chosenUrl = if (useDebugTrack) debugApkUrl else signedApkUrl
+        var chosenSize = if (useDebugTrack) debugApkSize else signedApkSize
+        var chosenSha = if (useDebugTrack) debugApkSha256.uppercase() else signedApkSha256.uppercase()
+
+        for (abi in normalizedAbis) {
+            val v = abiVariants.entries.firstOrNull { it.key.equals(abi, ignoreCase = true) }?.value ?: continue
+            val candidateUrl = if (useDebugTrack) v.debugApkUrl else v.signedApkUrl
+            if (candidateUrl.isNotBlank()) {
+                pickedAbi = abi
+                chosenUrl = candidateUrl
+                chosenSize = if (useDebugTrack) v.debugApkSize else v.signedApkSize
+                chosenSha = (if (useDebugTrack) v.debugApkSha256 else v.signedApkSha256).uppercase()
+                break
+            }
+        }
+
+        val abiSuffix = if (pickedAbi == "universal") "Universal" else pickedAbi
+        val baseLabel = when {
+            useDebugTrack -> "Compatible Debug APK"
+            matchesSigned -> "Signed Release APK"
+            else -> "Official Signed Release APK"
+        }
+
+        return ResolvedApkArtifact(
+            apkUrl = chosenUrl,
+            apkSize = chosenSize,
+            apkSha256 = chosenSha,
+            trackLabel = "$baseLabel ($abiSuffix)",
+            signatureCompatible = compatible,
+            matchedAbi = pickedAbi
+        )
+    }
+}
+
 data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
@@ -227,22 +319,37 @@ object AppUpdater {
             val debugSize = j.optLong("debugApkSize", 0L)
             val debugSha = j.optString("debugApkSha256", "").uppercase()
 
-            val myCert = installedCertSha256(c).uppercase()
-            val signedReady = signedUrl.isNotBlank() && (signedSize > 0L || signedCert.isNotBlank())
-            val useDebugTrack = (myCert.isNotEmpty() && myCert == debugCert && debugUrl.isNotBlank()) ||
-                (!signedReady && debugUrl.isNotBlank())
-            val matchesSigned = myCert.isNotEmpty() && myCert == signedCert
-            val compatible = (useDebugTrack && (myCert == debugCert || myCert.isEmpty())) ||
-                matchesSigned || signedCert.isEmpty()
-
-            val chosenUrl = if (useDebugTrack) debugUrl else signedUrl
-            val chosenSize = if (useDebugTrack) debugSize else signedSize
-            val chosenSha = if (useDebugTrack) debugSha else signedSha
-            val trackLabel = when {
-                useDebugTrack -> "Compatible Debug APK"
-                matchesSigned -> "Signed Release APK"
-                else -> "Official Signed Release APK"
+            val abiVariants = LinkedHashMap<String, AbiVariantSpec>()
+            val variantsObj = j.optJSONObject("abiVariants")
+            if (variantsObj != null) {
+                val keys = variantsObj.keys()
+                while (keys.hasNext()) {
+                    val abiKey = keys.next()
+                    val vObj = variantsObj.optJSONObject(abiKey) ?: continue
+                    abiVariants[abiKey] = AbiVariantSpec(
+                        signedApkUrl = vObj.optString("signedApkUrl", ""),
+                        signedApkSize = vObj.optLong("signedApkSize", 0L),
+                        signedApkSha256 = vObj.optString("signedApkSha256", ""),
+                        debugApkUrl = vObj.optString("debugApkUrl", ""),
+                        debugApkSize = vObj.optLong("debugApkSize", 0L),
+                        debugApkSha256 = vObj.optString("debugApkSha256", "")
+                    )
+                }
             }
+
+            val resolved = ApkArtifactResolver.resolve(
+                installedCertSha256 = installedCertSha256(c),
+                supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
+                signedCertSha256 = signedCert,
+                debugCertSha256 = debugCert,
+                signedApkUrl = signedUrl,
+                signedApkSize = signedSize,
+                signedApkSha256 = signedSha,
+                debugApkUrl = debugUrl,
+                debugApkSize = debugSize,
+                debugApkSha256 = debugSha,
+                abiVariants = abiVariants
+            )
 
             val logList = ArrayList<String>()
             val arr = j.optJSONArray("changelog")
@@ -258,17 +365,17 @@ object AppUpdater {
 
             val curCode = currentVersionCode(c)
             val curName = currentVersionName(c)
-            if (remoteCode > curCode && chosenUrl.isNotBlank()) {
+            if (remoteCode > curCode && resolved.apkUrl.isNotBlank()) {
                 UpdateCheckState.Available(
                     UpdateManifest(
                         versionCode = remoteCode,
                         versionName = remoteName,
                         buildDate = buildDate,
-                        apkUrl = chosenUrl,
-                        apkSize = chosenSize,
-                        apkSha256 = chosenSha,
-                        trackLabel = trackLabel,
-                        signatureCompatible = compatible,
+                        apkUrl = resolved.apkUrl,
+                        apkSize = resolved.apkSize,
+                        apkSha256 = resolved.apkSha256,
+                        trackLabel = resolved.trackLabel,
+                        signatureCompatible = resolved.signatureCompatible,
                         changelog = logList
                     ),
                     curCode
