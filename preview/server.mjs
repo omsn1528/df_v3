@@ -15,9 +15,11 @@ const ZIP_PATH = path.join(ROOT, 'DataFlow-AndroidStudio.zip');
 const APK_PATH = path.join(ROOT, 'app/build/outputs/apk/debug/app-debug.apk');
 const APK_ZIP_PATH = path.join(__dirname, 'DataFlow-debug-apk.zip');
 
+const MANIFEST_URL =
+  'https://github.com/omsn1528/df_v3/releases/download/latest/latest-update.json';
 const RELEASE_APK_URLS = [
-  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-debug.apk',
-  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-signed.apk',
+  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3-debug.apk',
+  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3.apk',
 ];
 const RELEASE_PAGE_URL = 'https://github.com/omsn1528/df_v3/releases/tag/latest';
 
@@ -130,7 +132,25 @@ function ensureApkZipFromLocal() {
 }
 
 async function syncApkFromGitHubRelease() {
-  for (const url of RELEASE_APK_URLS) {
+  const candidates = [];
+  try {
+    const mRes = await fetch(MANIFEST_URL, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'DataFlow-Preview/2.3' },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (mRes.ok) {
+      const mJson = await mRes.json();
+      if (mJson?.debugApkUrl) candidates.push(mJson.debugApkUrl);
+      if (mJson?.signedApkUrl) candidates.push(mJson.signedApkUrl);
+    }
+  } catch {
+    // Fall through to static fallbacks
+  }
+  for (const fallbackUrl of RELEASE_APK_URLS) {
+    if (!candidates.includes(fallbackUrl)) candidates.push(fallbackUrl);
+  }
+  for (const url of candidates) {
     try {
       const res = await fetch(url, {
         redirect: 'follow',

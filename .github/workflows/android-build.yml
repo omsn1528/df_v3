@@ -212,12 +212,12 @@ jobs:
           if [ ! -f "$UNI_REL" ]; then UNI_REL="app/build/outputs/apk/release/app-universal-release.apk"; fi
           UNI_DBG="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$UNI_DBG" ]; then UNI_DBG="app/build/outputs/apk/debug/app-universal-debug.apk"; fi
-          cp "$UNI_REL" "release-artifacts/DataFlow-${VERSION_TAG}-signed.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/DataFlow-${VERSION_TAG}-signed.aab"
+          cp "$UNI_REL" "release-artifacts/DataFlow-${VERSION_TAG}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/DataFlow-${VERSION_TAG}.aab"
           cp "$UNI_DBG" "release-artifacts/DataFlow-${VERSION_TAG}-debug.apk"
-          [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-64bit-arm64-v8a-signed.apk"
-          [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-32bit-armeabi-v7a-signed.apk"
-          [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-x86_64-signed.apk"
+          [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-64bit-arm64-v8a.apk"
+          [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-32bit-armeabi-v7a.apk"
+          [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-x86_64.apk"
           (
             cd release-artifacts
             sha256sum *.apk *.aab > SHA256SUMS.txt
@@ -250,7 +250,7 @@ jobs:
               "- **OS:** Android 7.0+ (API 24+)",
               "- **Target SDK:** Android 16 (API 36)",
               "- **CPU / Architecture:** Universal APK — compatible with BOTH 64-bit (`arm64-v8a`) and 32-bit (`armeabi-v7a`) devices plus `x86_64`",
-              f"- **Recommended APK:** Install `DataFlow-{ver_tag}-signed.apk` for consistent release signing & smooth in-app updates",
+              f"- **Recommended APK:** Install `DataFlow-{ver_tag}.apk` for consistent release signing & smooth in-app updates",
               "- **Sideloading:** Enable **Install unknown apps** (Android 8.0+) or Unknown sources (Android 7.x) for your browser/file manager",
               "",
               "### Verification Checksums (`SHA256SUMS.txt`)",
@@ -297,27 +297,28 @@ jobs:
           SIGNING_READY: ${{ steps.signing_check.outputs.ready }}
         run: |
           mkdir -p latest-release
+          VER_NAME=$(python3 -c 'import re; m=re.search(r"versionName\s*=\s*\"([^\"]+)\"", open("app/build.gradle.kts").read()); print(m.group(1) if m else "2.3")')
           UNI_DBG="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$UNI_DBG" ]; then UNI_DBG="app/build/outputs/apk/debug/app-universal-debug.apk"; fi
-          cp "$UNI_DBG" "latest-release/DataFlow-latest-debug.apk"
+          cp "$UNI_DBG" "latest-release/DataFlow-v${VER_NAME}-debug.apk"
 
           UNI_REL="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$UNI_REL" ]; then UNI_REL="app/build/outputs/apk/release/app-universal-release.apk"; fi
           if [ "$SIGNING_READY" = "true" ] && [ -f "$UNI_REL" ]; then
-            cp "$UNI_REL" "latest-release/DataFlow-latest-signed.apk"
+            cp "$UNI_REL" "latest-release/DataFlow-v${VER_NAME}.apk"
           fi
           if [ "$SIGNING_READY" = "true" ] && [ -f app/build/outputs/bundle/release/app-release.aab ]; then
-            cp app/build/outputs/bundle/release/app-release.aab "latest-release/DataFlow-latest-signed.aab"
+            cp app/build/outputs/bundle/release/app-release.aab "latest-release/DataFlow-v${VER_NAME}.aab"
           fi
 
           if [ "$SIGNING_READY" = "true" ]; then
-            [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "latest-release/DataFlow-latest-64bit-arm64-v8a-signed.apk"
-            [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "latest-release/DataFlow-latest-32bit-armeabi-v7a-signed.apk"
-            [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "latest-release/DataFlow-latest-x86_64-signed.apk"
+            [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "latest-release/DataFlow-v${VER_NAME}-64bit-arm64-v8a.apk"
+            [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "latest-release/DataFlow-v${VER_NAME}-32bit-armeabi-v7a.apk"
+            [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "latest-release/DataFlow-v${VER_NAME}-x86_64.apk"
           fi
-          [ -f app/build/outputs/apk/debug/app-arm64-v8a-debug.apk ] && cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "latest-release/DataFlow-latest-64bit-arm64-v8a-debug.apk"
-          [ -f app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk ] && cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk "latest-release/DataFlow-latest-32bit-armeabi-v7a-debug.apk"
-          [ -f app/build/outputs/apk/debug/app-x86_64-debug.apk ] && cp app/build/outputs/apk/debug/app-x86_64-debug.apk "latest-release/DataFlow-latest-x86_64-debug.apk"
+          [ -f app/build/outputs/apk/debug/app-arm64-v8a-debug.apk ] && cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "latest-release/DataFlow-v${VER_NAME}-64bit-arm64-v8a-debug.apk"
+          [ -f app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk ] && cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk "latest-release/DataFlow-v${VER_NAME}-32bit-armeabi-v7a-debug.apk"
+          [ -f app/build/outputs/apk/debug/app-x86_64-debug.apk ] && cp app/build/outputs/apk/debug/app-x86_64-debug.apk "latest-release/DataFlow-v${VER_NAME}-x86_64-debug.apk"
 
           (
             cd latest-release
@@ -352,19 +353,21 @@ jobs:
           clean_commits = [c.strip() for c in commits if c.strip() and not c.strip().lower().startswith("merge ")]
           changelog = [f"• {c}" for c in clean_commits]
 
-          signed_p = "latest-release/DataFlow-latest-signed.apk"
-          debug_p = "latest-release/DataFlow-latest-debug.apk"
           gradle_txt = open("app/build.gradle.kts").read()
           m_ver = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_txt)
           ver_name = m_ver.group(1) if m_ver else "2.3"
+          signed_name = f"DataFlow-v{ver_name}.apk"
+          debug_name = f"DataFlow-v{ver_name}-debug.apk"
+          signed_p = os.path.join("latest-release", signed_name)
+          debug_p = os.path.join("latest-release", debug_name)
           ci_code = int(os.environ.get("CI_VERSION_CODE", "5"))
           iso_date = datetime.datetime.utcnow().strftime("%Y-%m-%d")
 
           base_dl = "https://github.com/omsn1528/df_v3/releases/download/latest"
           abi_defs = [
-              ("arm64-v8a", "DataFlow-latest-64bit-arm64-v8a-signed.apk", "DataFlow-latest-64bit-arm64-v8a-debug.apk"),
-              ("armeabi-v7a", "DataFlow-latest-32bit-armeabi-v7a-signed.apk", "DataFlow-latest-32bit-armeabi-v7a-debug.apk"),
-              ("x86_64", "DataFlow-latest-x86_64-signed.apk", "DataFlow-latest-x86_64-debug.apk"),
+              ("arm64-v8a", f"DataFlow-v{ver_name}-64bit-arm64-v8a.apk", f"DataFlow-v{ver_name}-64bit-arm64-v8a-debug.apk"),
+              ("armeabi-v7a", f"DataFlow-v{ver_name}-32bit-armeabi-v7a.apk", f"DataFlow-v{ver_name}-32bit-armeabi-v7a-debug.apk"),
+              ("x86_64", f"DataFlow-v{ver_name}-x86_64.apk", f"DataFlow-v{ver_name}-x86_64-debug.apk"),
           ]
           abi_variants = {}
           for abi, s_name, d_name in abi_defs:
@@ -386,10 +389,10 @@ jobs:
               "buildDate": os.environ.get("CI_BUILD_DATE", ""),
               "signedCertSha256": cert_sha(signed_p),
               "debugCertSha256": cert_sha(debug_p),
-              "signedApkUrl": f"{base_dl}/DataFlow-latest-signed.apk",
+              "signedApkUrl": f"{base_dl}/{signed_name}",
               "signedApkSize": os.path.getsize(signed_p) if os.path.isfile(signed_p) else 0,
               "signedApkSha256": file_sha(signed_p),
-              "debugApkUrl": f"{base_dl}/DataFlow-latest-debug.apk",
+              "debugApkUrl": f"{base_dl}/{debug_name}",
               "debugApkSize": os.path.getsize(debug_p) if os.path.isfile(debug_p) else 0,
               "debugApkSha256": file_sha(debug_p),
               "abiVariants": abi_variants,
@@ -416,7 +419,7 @@ jobs:
               "- **OS:** Android 7.0+ (API 24+)",
               "- **Target SDK:** Android 16 (API 36)",
               arch_line,
-              "- **Recommended APK:** Install `DataFlow-latest-signed.apk` for consistent release signing & smooth in-app updates",
+              f"- **Recommended APK:** Install `{signed_name}` for consistent release signing & smooth in-app updates",
               "- **Sideloading:** Enable **Install unknown apps** (Android 8.0+) or Unknown sources (Android 7.x) for your browser/file manager",
               "",
               "### Verification Checksums (`SHA256SUMS.txt`)",

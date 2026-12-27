@@ -162,7 +162,7 @@ object AppUpdater {
     private const val MANIFEST_URL =
         "https://github.com/omsn1528/df_v3/releases/download/latest/latest-update.json"
     private const val RELEASE_TAG_FALLBACK_APK =
-        "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-latest-signed.apk"
+        "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3.apk"
 
     private const val KEY_SNOOZE_UNTIL = "upd_snooze_until"
     private const val KEY_SNOOZE_LABEL = "upd_snooze_lbl"

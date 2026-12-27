@@ -30,19 +30,22 @@
 
 ## Screenshots
 
-<table>
+<table align="center">
   <tr>
-    <td align="center">
-      <img src="docs/screenshots/home-dashboard.png" alt="DataFlow Home Dashboard" width="250"><br>
-      <sub><b>Home Dashboard</b> — Quota ring, daily summary cards &amp; live network speed</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/home-dashboard.jpg" alt="Home Dashboard" width="235"><br>
+      <b>Home Dashboard</b><br>
+      <sub>Quota ring, summary cards &amp; live status</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/app-usage.jpg" alt="DataFlow Per-App Usage Breakdown" width="250"><br>
-      <sub><b>App Usage</b> — Precise foreground/background per-app mobile &amp; Wi-Fi breakdown</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/app-usage.jpg" alt="App Usage" width="235"><br>
+      <b>App Usage</b><br>
+      <sub>Foreground/background mobile &amp; Wi-Fi breakdown</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/settings.png" alt="DataFlow Settings and In-App Updater" width="250"><br>
-      <sub><b>Settings &amp; Alerts</b> — Schedules, widgets, spike detection &amp; in-app APK updater</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/settings.jpg" alt="Settings" width="235"><br>
+      <b>Settings &amp; Schedules</b><br>
+      <sub>Quota limits, cycles, app controls &amp; alerts</sub>
     </td>
   </tr>
 </table>
@@ -53,7 +56,7 @@
 
 - **OS:** Android 7.0+ (API 24 or higher)
 - **CPU Architecture:** Universal APK — compatible with **BOTH 64-bit ARM (`arm64-v8a`) and 32-bit ARM (`armeabi-v7a`)**, plus `x86` / `x86_64` *(DataFlow uses pure Kotlin DEX bytecode with zero native `.so` libraries, so one signed APK fits nearly every phone; dedicated 32-bit / 64-bit APKs are split automatically via `-PsplitAbiApks=true` only when needed)*
-- **Recommended Download:** **`DataFlow-latest-signed.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest)
+- **Recommended Download:** **`DataFlow-v2.3.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest)
 - **Memory & Storage:** Lightweight native Android UI (< 15 MB installed footprint, 30-day rolling history)
 - **Permissions:**
   - **Usage access (`PACKAGE_USAGE_STATS`, optional):** Enables exact system network stats, per-app usage, SIM filtering, and hourly charts (falls back cleanly to `TrafficStats` snapshots without it)
@@ -66,7 +69,7 @@
 ## Quick Start & Usage Guide
 
 ### 1. Install & Grant Optional Usage Access
-1. Download and install **`DataFlow-latest-signed.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest).
+1. Download and install **`DataFlow-v2.3.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest).
 2. Complete the quick setup wizard—grant **Usage access** for exact carrier-grade totals and per-app tracking, plus **Notifications** for quota and spike alerts.
 3. **Battery Optimization:** Set DataFlow to **Unrestricted** if you enable ongoing live status notifications or Smart High Usage Detection.
 
