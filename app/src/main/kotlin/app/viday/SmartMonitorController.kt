@@ -358,12 +358,17 @@ object SmartMonitorController {
 
     private fun resolveKeyAndSys(ctx: Context, uid: Int): Pair<String, Boolean> {
         uidMetaCache[uid]?.let { return it }
-        val baseUid = if (uid >= 100000) uid % 100000 else uid
+        val baseUid = DataMath.appIdOf(uid)
         val isSys = baseUid in 0 until 10000 &&
             uid != NetworkStats.Bucket.UID_TETHERING &&
             uid != NetworkStats.Bucket.UID_REMOVED
         val (_, pkg) = resolveDisplayAndPkg(ctx, uid)
-        val key = if (!pkg.isNullOrBlank()) "pkg:$pkg" else "uid:$uid"
+        val uId = DataMath.userIdOf(uid)
+        val key = if (!pkg.isNullOrBlank()) {
+            if (uId > 0) "pkg:$pkg:u$uId" else "pkg:$pkg"
+        } else {
+            "uid:$uid"
+        }
         val pair = Pair(key, isSys)
         uidMetaCache[uid] = pair
         return pair
@@ -377,10 +382,17 @@ object SmartMonitorController {
             NetworkStats.Bucket.UID_REMOVED -> Pair("Removed app", null)
             1000 -> Pair("Android System", "android")
             else -> {
-                val pkgs = pm.getPackagesForUid(uid)
-                val chosen = pkgs?.firstOrNull()
+                val baseUid = DataMath.appIdOf(uid)
+                val chosen = try {
+                    pm.getPackagesForUid(uid)?.firstOrNull()
+                        ?: DataMath.stripUidPackageSuffix(pm.getNameForUid(uid))
+                        ?: (if (uid != baseUid) pm.getPackagesForUid(baseUid)?.firstOrNull()
+                            ?: DataMath.stripUidPackageSuffix(pm.getNameForUid(baseUid)) else null)
+                } catch (_: Throwable) {
+                    null
+                }
                 if (chosen.isNullOrBlank()) {
-                    Pair("App $uid", null)
+                    Pair(DataMath.formatProfileLabel("App $uid", uid), null)
                 } else {
                     try {
                         val ai = if (Build.VERSION.SDK_INT >= 33) {
@@ -389,10 +401,10 @@ object SmartMonitorController {
                             @Suppress("DEPRECATION")
                             pm.getApplicationInfo(chosen, 0)
                         }
-                        val label = pm.getApplicationLabel(ai).toString().ifBlank { chosen }
-                        Pair(label, chosen)
-                    } catch (_: Exception) {
-                        Pair(chosen, chosen)
+                        val rawLabel = pm.getApplicationLabel(ai).toString().ifBlank { chosen }
+                        Pair(DataMath.formatProfileLabel(rawLabel, uid), chosen)
+                    } catch (_: Throwable) {
+                        Pair(DataMath.formatProfileLabel(chosen, uid), chosen)
                     }
                 }
             }

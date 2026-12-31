@@ -130,6 +130,23 @@ class IconView(c: Context, private val kind: Int, var tint: Int) : View(c) {
                 path.moveTo(6 * u, 9 * u); path.lineTo(12 * u, 15 * u); path.lineTo(18 * u, 9 * u)
                 cv.drawPath(path, p)
             }
+            10 -> { // search magnifier
+                cv.drawCircle(10.5f * u, 10.5f * u, 6f * u, p)
+                cv.drawLine(15f * u, 15f * u, 19.5f * u, 19.5f * u, p)
+            }
+            11 -> { // filter sliders
+                cv.drawLine(4 * u, 7 * u, 7 * u, 7 * u, p)
+                cv.drawCircle(9.5f * u, 7 * u, 2f * u, p)
+                cv.drawLine(12 * u, 7 * u, 20 * u, 7 * u, p)
+
+                cv.drawLine(4 * u, 12 * u, 13 * u, 12 * u, p)
+                cv.drawCircle(15.5f * u, 12 * u, 2f * u, p)
+                cv.drawLine(18 * u, 12 * u, 20 * u, 12 * u, p)
+
+                cv.drawLine(4 * u, 17 * u, 9 * u, 17 * u, p)
+                cv.drawCircle(11.5f * u, 17 * u, 2f * u, p)
+                cv.drawLine(14 * u, 17 * u, 20 * u, 17 * u, p)
+            }
             else -> { // chevron up
                 val path = Path()
                 path.moveTo(6 * u, 15 * u); path.lineTo(12 * u, 9 * u); path.lineTo(18 * u, 15 * u)
@@ -168,6 +185,7 @@ class RingView(c: Context) : View(c) {
     }
 
     override fun onDraw(cv: Canvas) {
+        if (width <= 0 || height <= 0) return
         val w = width.toFloat()
         val sw = w * 0.075f
         p.strokeWidth = sw
@@ -228,6 +246,7 @@ class BarView(c: Context, private val pal: Pal) : View(c) {
     }
 
     override fun onDraw(cv: Canvas) {
+        if (width <= 0 || height <= 0) return
         val n = vals.size
         if (n == 0) return
         val w = width.toFloat()
@@ -303,6 +322,7 @@ class ProgBar(c: Context) : View(c) {
     }
 
     override fun onDraw(cv: Canvas) {
+        if (width <= 0 || height <= 0) return
         val w = width.toFloat()
         val h = height.toFloat()
         p.color = trackColor

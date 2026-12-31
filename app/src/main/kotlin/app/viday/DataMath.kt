@@ -110,4 +110,44 @@ object DataMath {
         val eDate = Instant.ofEpochMilli(endMs).atZone(zone).toLocalDate()
         return ChronoUnit.DAYS.between(sDate, eDate).toInt().coerceAtLeast(1)
     }
+
+    enum class UidProfileKind { NONE, DUAL, WORK }
+
+    fun userIdOf(uid: Int): Int = if (uid >= 100_000) uid / 100_000 else 0
+
+    fun appIdOf(uid: Int): Int = if (uid >= 100_000) uid % 100_000 else uid
+
+    fun profileKindOf(uid: Int): UidProfileKind {
+        val u = userIdOf(uid)
+        return when {
+            u == 999 || u == 95 || u == 96 -> UidProfileKind.DUAL
+            u > 0 -> UidProfileKind.WORK
+            else -> UidProfileKind.NONE
+        }
+    }
+
+    fun profileTag(uid: Int): String? = when (profileKindOf(uid)) {
+        UidProfileKind.DUAL -> "Dual"
+        UidProfileKind.WORK -> "Work"
+        UidProfileKind.NONE -> null
+    }
+
+    fun formatProfileLabel(baseLabel: String, uid: Int): String {
+        val tag = profileTag(uid) ?: return baseLabel
+        val trimmed = baseLabel.trim()
+        if (trimmed.isEmpty()) return "App ($tag)"
+        val suffix = "($tag)"
+        return if (trimmed.endsWith(suffix, ignoreCase = true)) trimmed else "$trimmed $suffix"
+    }
+
+    fun stripUidPackageSuffix(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val t = raw.trim()
+        if (t.startsWith("shared:", ignoreCase = true) || t.startsWith("android.uid.", ignoreCase = true)) {
+            return null
+        }
+        val pkg = t.substringBefore(':').substringBefore('@').trim()
+        return if (pkg.contains('.') && !pkg.contains(' ')) pkg else null
+    }
 }
+

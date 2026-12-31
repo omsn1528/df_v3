@@ -10,9 +10,13 @@ import android.app.usage.NetworkStats
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -25,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.text.Editable
@@ -133,6 +138,8 @@ class MainActivity : Activity() {
     private var lastR = -1L
     private var lastX = -1L
     private var lastT = 0L
+    private var coldLaunchPending = false
+    private var autoUpdateScheduled = false
     @Volatile private var loadSeq = 0L
     @Volatile private var updateSheetOpen = false
 
@@ -208,12 +215,13 @@ class MainActivity : Activity() {
             initOnboardingState(fromPrefs = false)
             showOnboarding()
         } else {
-            usage = P.loadUsageSnapshot(this)
+            usage = try { P.loadUsageSnapshot(this) } catch (_: Throwable) { null }
             val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
-            days = Db.get(this).recentSince(cutoff)
+            days = try { Db.get(this).recentSince(cutoff) } catch (_: Throwable) { emptyList() }
             show(tab)
             handleActionIntent(intent)
-            maybeAutoCheckUpdate()
+            coldLaunchPending = true
+            scheduleDelayedAutoUpdateCheck()
         }
     }
 
@@ -281,11 +289,20 @@ class MainActivity : Activity() {
         if (onboarding) {
             showOnboarding()
         } else {
-            Eng.schedule(this)
-            LiveMonitorService.sync(this)
-            SmartMonitorController.sync(this)
+            val isColdResume = coldLaunchPending
+            coldLaunchPending = false
+            bgExec.execute {
+                try {
+                    Eng.schedule(applicationContext)
+                    LiveMonitorService.sync(applicationContext)
+                    SmartMonitorController.sync(applicationContext)
+                } catch (_: Throwable) {
+                }
+            }
             load()
-            maybeAutoCheckUpdate()
+            if (!isColdResume) {
+                scheduleDelayedAutoUpdateCheck()
+            }
             if (tab == 0 && more) startSpeed()
         }
     }
@@ -326,11 +343,37 @@ class MainActivity : Activity() {
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
 
     private fun bgTick() {
-        Thread {
-            Eng.tick(this)
-            LiveMonitorService.sync(this)
-            SmartMonitorController.sync(this)
-        }.start()
+        bgExec.execute {
+            try {
+                Eng.tick(applicationContext)
+                LiveMonitorService.sync(applicationContext)
+                SmartMonitorController.sync(applicationContext)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun safeShowDialog(dlg: Dialog): Boolean {
+        if (isFinishing || isDestroyed) return false
+        return try {
+            val decor = window?.decorView
+            if (decor != null && !decor.isAttachedToWindow) return false
+            dlg.show()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun scheduleDelayedAutoUpdateCheck() {
+        if (autoUpdateScheduled || onboarding) return
+        autoUpdateScheduled = true
+        hd.postDelayed({
+            autoUpdateScheduled = false
+            if (!isFinishing && !isDestroyed && !onboarding) {
+                maybeAutoCheckUpdate()
+            }
+        }, 1600L)
     }
 
     private fun openUrl(url: String) {
@@ -517,7 +560,7 @@ class MainActivity : Activity() {
             setDimAmount(0.52f)
         }
         dlg.setCanceledOnTouchOutside(true)
-        dlg.show()
+        safeShowDialog(dlg)
     }
 
     private fun sheetHead(dlg: Dialog, sheet: LinearLayout, title: String, subtitle: String? = null) {
@@ -772,12 +815,53 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- data loading
 
+    private fun safeScaledDrawable(d: Drawable?): Drawable? {
+        if (d == null) return null
+        return try {
+            val sizePx = dp(36).coerceIn(48, 128)
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            d.setBounds(0, 0, sizePx, sizePx)
+            d.draw(cv)
+            BitmapDrawable(resources, bmp)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun resolveProfileActivity(uid: Int): Triple<String, Drawable?, String?>? {
+        if (Build.VERSION.SDK_INT < 21) return null
+        return try {
+            val um = getSystemService(UserManager::class.java) ?: return null
+            val la = getSystemService(LauncherApps::class.java) ?: return null
+            for (profile in um.userProfiles) {
+                val acts = try { la.getActivityList(null, profile) } catch (_: Throwable) { emptyList() }
+                for (act in acts) {
+                    if (act.applicationInfo.uid == uid) {
+                        val lbl = act.label?.toString()?.takeIf { it.isNotBlank() }
+                            ?: act.applicationInfo.loadLabel(packageManager)?.toString()
+                            ?: act.applicationInfo.packageName
+                        val icon = try {
+                            safeScaledDrawable(act.getBadgedIcon(0))
+                        } catch (_: Throwable) {
+                            safeScaledDrawable(act.applicationInfo.loadIcon(packageManager))
+                        }
+                        return Triple(lbl, icon, act.applicationInfo.packageName)
+                    }
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun info(uid: Int): AInfo {
         appInfoCache[uid]?.let { return it }
         if (uid == NetworkStats.Bucket.UID_TETHERING) return AInfo("Hotspot (tethering)", null)
         if (uid == NetworkStats.Bucket.UID_REMOVED) return AInfo("Removed apps", null)
-        val appUid = if (uid >= 100000) uid % 100000 else uid
-        val isDualOrWork = uid >= 100000
+        val appUid = DataMath.appIdOf(uid)
+        val isDualOrWork = DataMath.userIdOf(uid) > 0
         when (appUid) {
             0 -> return AInfo("Android OS / Kernel", null)
             1000 -> return AInfo("Android system", null)
@@ -787,24 +871,56 @@ class MainActivity : Activity() {
             1052 -> return AInfo("Network daemon (mDNS)", null)
         }
         val pm = packageManager
-        val pk = pm.getPackagesForUid(uid)?.takeIf { it.isNotEmpty() }
-            ?: if (isDualOrWork) pm.getPackagesForUid(appUid) else null
+        val directPkgs = try { pm.getPackagesForUid(uid)?.takeIf { it.isNotEmpty() } } catch (_: Throwable) { null }
+        val namedPkg = if (directPkgs == null) {
+            try { DataMath.stripUidPackageSuffix(pm.getNameForUid(uid))?.let { arrayOf(it) } } catch (_: Throwable) { null }
+        } else null
+        val profileResolved = if (isDualOrWork && directPkgs == null && namedPkg == null) {
+            resolveProfileActivity(uid)
+        } else null
+        val fallbackPkgs = if (directPkgs == null && namedPkg == null && isDualOrWork) {
+            try {
+                pm.getPackagesForUid(appUid)?.takeIf { it.isNotEmpty() }
+                    ?: DataMath.stripUidPackageSuffix(pm.getNameForUid(appUid))?.let { arrayOf(it) }
+            } catch (_: Throwable) {
+                null
+            }
+        } else null
+
+        val pk = directPkgs ?: namedPkg ?: fallbackPkgs
+        if (profileResolved != null) {
+            val fullLabel = DataMath.formatProfileLabel(profileResolved.first, uid)
+            val resolved = AInfo(fullLabel, profileResolved.second, profileResolved.third ?: pk?.firstOrNull())
+            appInfoCache[uid] = resolved
+            return resolved
+        }
         if (pk == null || pk.isEmpty()) {
-            val label = if (appUid in 0 until 10000) "System daemon (UID $appUid)" else "Other app (UID $uid)"
+            val label = when {
+                appUid in 0 until 10000 -> "System daemon (UID $appUid)"
+                isDualOrWork -> DataMath.formatProfileLabel("App $appUid", uid)
+                else -> "Other app (UID $uid)"
+            }
             return AInfo(label, null)
         }
         val chosen = if (pk.size > 1) {
-            pk.firstOrNull { pm.getLaunchIntentForPackage(it) != null } ?: pk[0]
+            pk.firstOrNull {
+                try { pm.getLaunchIntentForPackage(it) != null } catch (_: Throwable) { false }
+            } ?: pk[0]
         } else {
             pk[0]
         }
         val resolved = try {
-            val ai = pm.getApplicationInfo(chosen, 0)
-            val baseLabel = pm.getApplicationLabel(ai).toString()
-            val fullLabel = if (isDualOrWork) "$baseLabel (Dual / Work)" else baseLabel
-            AInfo(fullLabel, pm.getApplicationIcon(ai), chosen)
-        } catch (_: Exception) {
-            AInfo(chosen, null, chosen)
+            val ai = if (Build.VERSION.SDK_INT >= 33) {
+                pm.getApplicationInfo(chosen, PackageManager.ApplicationInfoFlags.of(0L))
+            } else {
+                pm.getApplicationInfo(chosen, 0)
+            }
+            val baseLabel = pm.getApplicationLabel(ai).toString().ifBlank { chosen }
+            val fullLabel = DataMath.formatProfileLabel(baseLabel, uid)
+            val rawIcon = try { pm.getApplicationIcon(ai) } catch (_: Throwable) { null }
+            AInfo(fullLabel, safeScaledDrawable(rawIcon), chosen)
+        } catch (_: Throwable) {
+            AInfo(DataMath.formatProfileLabel(chosen, uid), null, chosen)
         }
         appInfoCache[uid] = resolved
         return resolved
@@ -883,101 +999,90 @@ class MainActivity : Activity() {
         val seq = ++loadSeq
 
         fastExec.execute {
-            val now = System.currentTimeMillis()
-            val cutoff = now - 30L * 86_400_000L
-            val u = Eng.live(this)
-            P.saveUsageSnapshot(this, u)
-            val net = Eng.netMode(this)
-            val d = Db.get(this).recentSince(cutoff)
+            try {
+                val now = System.currentTimeMillis()
+                val cutoff = now - 30L * 86_400_000L
+                val u = Eng.live(this)
+                P.saveUsageSnapshot(this, u)
+                val net = Eng.netMode(this)
+                val d = Db.get(this).recentSince(cutoff)
 
-            var wu: Usage? = null
-            var wDays: List<Day> = cachedWifiDays
-            if (wantWifi && net) {
-                val cw = u.win
-                if (cw != null) {
-                    val wr = Eng.netQuery(this, cw.s, now, ConnectivityManager.TYPE_WIFI)
-                    if (wr != null) wu = Usage(cw, wr.rx, wr.tx, 0, 0, 0, wr.apps, true, now)
-                }
-                if (activeTab == 2 && (cachedWifiDays.isEmpty() || now - cachedWifiDaysAt > 120_000L)) {
-                    val lim = P.limitBytes(this)
-                    val maxWins = if (P.secondWinOn(this)) 60 else 30
-                    val list = ArrayList<Day>()
-                    for (win in Cycle.list(this, maxWins, now)) {
-                        if (win.e <= now && win.s >= cutoff) {
-                            val r = Eng.netQuery(this, win.s, win.e, ConnectivityManager.TYPE_WIFI)
-                            if (r != null) list.add(Day(win.s, win.e, r.rx, r.tx, lim, 0, 0, 0L, 0))
-                        }
+                var wu: Usage? = null
+                var wDays: List<Day> = cachedWifiDays
+                if (wantWifi && net) {
+                    val cw = u.win
+                    if (cw != null) {
+                        val wr = Eng.netQuery(this, cw.s, now, ConnectivityManager.TYPE_WIFI)
+                        if (wr != null) wu = Usage(cw, wr.rx, wr.tx, 0, 0, 0, wr.apps, true, now)
                     }
-                    wDays = list
-                    cachedWifiDays = list
-                    cachedWifiDaysAt = now
-                }
-            }
-
-            val periodU: Usage? = if (needApps) {
-                if (period == 0 && !useWifi && u.ok) u
-                else {
-                    val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
-                    Eng.usageForAppPeriod(this, period, netType)
-                }
-            } else {
-                null
-            }
-            val rows = if (needApps) buildAppRows(periodU, includeZeroOverrides = (period == 0)) else allAppRows
-            val hw: Win? = if (needHourly && net && P.mode(this) == 0)
-                (u.win ?: Cycle.list(this, 1, now).firstOrNull()) else null
-            val hv: List<Double>? = if (hw != null) {
-                hourlyOf(hw, if (wantWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE)
-            } else null
-
-            runOnUiThread {
-                if (isFinishing || isDestroyed || seq != loadSeq) return@runOnUiThread
-                usage = u
-                if (wantWifi) wifiUsage = wu
-                if (needApps) appPeriodUsage = periodU
-                days = d
-                if (wantWifi && activeTab == 2) wifiDays = wDays
-                if (needApps) allAppRows = rows
-                if (needHourly) { hourly = hv; hourlyWin = hw }
-                if (!onboarding) show(tab)
-            }
-
-            // Phase 2: non-blocking background maintenance (alerts, 30d history backfill & pruning, widgets, icon/app pre-warm)
-            bgExec.execute {
-                try {
-                    Eng.checkAlerts(this, u)
-                    Eng.updateOngoingNotification(this, u)
-                    LiveMonitorService.sync(this)
-                    if (net && !needApps && period == 0 && !useWifi && u.ok && allAppRows.isEmpty()) {
-                        val warmedRows = buildAppRows(u, includeZeroOverrides = true)
-                        runOnUiThread {
-                            if (!isFinishing && !isDestroyed && allAppRows.isEmpty() && !useWifi && P.appPeriod(this) == 0) {
-                                appPeriodUsage = u
-                                allAppRows = warmedRows
-                                if (!onboarding && tab == 1) show(1)
+                    if (activeTab == 2 && (cachedWifiDays.isEmpty() || now - cachedWifiDaysAt > 120_000L)) {
+                        val lim = P.limitBytes(this)
+                        val maxWins = if (P.secondWinOn(this)) 60 else 30
+                        val list = ArrayList<Day>()
+                        for (win in Cycle.list(this, maxWins, now)) {
+                            if (win.e <= now && win.s >= cutoff) {
+                                val r = Eng.netQuery(this, win.s, win.e, ConnectivityManager.TYPE_WIFI)
+                                if (r != null) list.add(Day(win.s, win.e, r.rx, r.tx, lim, 0, 0, 0L, 0))
                             }
                         }
-                    } else if (u.apps.isNotEmpty()) {
-                        for (au in u.apps.take(40)) {
-                            if (!appInfoCache.containsKey(au.uid)) info(au.uid)
-                        }
+                        wDays = list
+                        cachedWifiDays = list
+                        cachedWifiDaysAt = now
                     }
-                    if (net) {
-                        val beforeCount = d.size
-                        Eng.finalizeNet(this, false)
-                        val refreshed = Db.get(this).recentSince(System.currentTimeMillis() - 30L * 86_400_000L)
-                        if (refreshed.size != beforeCount || refreshed.firstOrNull()?.s != d.firstOrNull()?.s) {
-                            runOnUiThread {
-                                if (!isFinishing && !isDestroyed) {
-                                    days = refreshed
-                                    if (!onboarding && (tab == 0 || tab == 2 || tab == 3)) show(tab)
+                }
+
+                val periodU: Usage? = if (needApps) {
+                    if (period == 0 && !useWifi && u.ok) u
+                    else {
+                        val netType = if (useWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE
+                        Eng.usageForAppPeriod(this, period, netType)
+                    }
+                } else {
+                    null
+                }
+                val rows = if (needApps) buildAppRows(periodU, includeZeroOverrides = (period == 0)) else allAppRows
+                val hw: Win? = if (needHourly && net && P.mode(this) == 0)
+                    (u.win ?: Cycle.list(this, 1, now).firstOrNull()) else null
+                val hv: List<Double>? = if (hw != null) {
+                    hourlyOf(hw, if (wantWifi) ConnectivityManager.TYPE_WIFI else ConnectivityManager.TYPE_MOBILE)
+                } else null
+
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || seq != loadSeq) return@runOnUiThread
+                    usage = u
+                    if (wantWifi) wifiUsage = wu
+                    if (needApps) appPeriodUsage = periodU
+                    days = d.toList()
+                    if (wantWifi && activeTab == 2) wifiDays = wDays.toList()
+                    if (needApps) allAppRows = rows.toList()
+                    if (needHourly) { hourly = hv?.toList(); hourlyWin = hw }
+                    if (!onboarding) show(tab)
+                }
+
+                // Phase 2: non-blocking background maintenance
+                bgExec.execute {
+                    try {
+                        Eng.checkAlerts(applicationContext, u)
+                        Eng.updateOngoingNotification(applicationContext, u)
+                        LiveMonitorService.sync(applicationContext)
+                        if (net) {
+                            val beforeCount = d.size
+                            Eng.finalizeNet(applicationContext, false)
+                            val refreshed = Db.get(applicationContext).recentSince(System.currentTimeMillis() - 30L * 86_400_000L)
+                            if (refreshed.size != beforeCount || refreshed.firstOrNull()?.s != d.firstOrNull()?.s) {
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        days = refreshed.toList()
+                                        if (!onboarding && (tab == 0 || tab == 2 || tab == 3)) show(tab)
+                                    }
                                 }
                             }
                         }
+                        DataFlowWidgetHub.refreshAllWidgets(applicationContext, u)
+                    } catch (_: Throwable) {
                     }
-                    DataFlowWidgetHub.refreshAllWidgets(this, u)
-                } catch (_: Exception) {
                 }
+            } catch (_: Throwable) {
             }
         }
     }
@@ -1238,8 +1343,7 @@ class MainActivity : Activity() {
         moreCard.add(box)
         col.add(moreCard, 12)
 
-        col.add(ct("Always ON", 13f, pal.sub, true), 24)
-        col.add(ct("DataFlow ${ver()}", 11f, pal.sub))
+        col.add(ct("DataFlow ${ver()}", 11f, pal.sub), 20)
     }
 
     // ---------------------------------------------------------------- APPS
@@ -1286,7 +1390,14 @@ class MainActivity : Activity() {
         else if (ar.hidden) nameRow.addView(appMiniTag("Hidden"), LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(5) })
 
         top.addView(nameRow, LinearLayout.LayoutParams(0, WRAP, 1f))
-        top.addView(tx(fmt(this, ar.total), 14f, pal.text, true))
+        val share = if (windowTotal > 0L) ((ar.total * 100L) / windowTotal).toInt() else 0
+        val totRow = LinearLayout(this)
+        totRow.orientation = HORIZ
+        totRow.gravity = Gravity.CENTER_VERTICAL
+        totRow.addView(tx(fmt(this, ar.total), 14.5f, pal.text, true))
+        val pctTv = tx("($share%)", 14f, pal.sub)
+        totRow.addView(pctTv, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(4) })
+        top.addView(totRow)
         c.addView(top)
 
         val frac = (ar.total / mx).toFloat().coerceIn(0.02f, 1f)
@@ -1304,8 +1415,7 @@ class MainActivity : Activity() {
             ar.isSystem -> "System service"
             else -> if (useWifi) "Wi-Fi usage" else "Mobile data"
         }
-        val share = if (windowTotal > 0L) ((ar.total * 100L) / windowTotal).toInt() else 0
-        val rightSub = "↓ ${fmt(this, ar.rx)} · ↑ ${fmt(this, ar.tx)} ($share%)"
+        val rightSub = "↓ ${fmt(this, ar.rx)} · ↑ ${fmt(this, ar.tx)}"
         val lTv = tx(leftSub, 11.5f, pal.sub)
         lTv.maxLines = 1
         lTv.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1327,7 +1437,7 @@ class MainActivity : Activity() {
     private fun populateAppList(listCol: LinearLayout, w: Win?) {
         listCol.removeAllViews()
         val q = appQuery.trim().lowercase(Locale.getDefault())
-        val sortIdx = 0
+        val sortIdx = P.appSort(this)
         val minKb = P.appMinKb(this)
         val minBytes = minKb.toLong() * P.base(this)
         val filtered = allAppRows.filter {
@@ -1459,11 +1569,59 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun appFilterSheet() {
+        showSheet { dlg, sheet ->
+            sheetHead(dlg, sheet, "Filter & Sort", "Customize your App usage list")
+            val curSort = P.appSort(this)
+            val sortNames = listOf("Total data used", "Background data", "Foreground data", "App name (A–Z)")
+            sheet.add(tx("SORT ORDER", 11.5f, pal.sub, true), 12)
+            for ((idx, label) in sortNames.withIndex()) {
+                val active = idx == curSort
+                val r = LinearLayout(this)
+                r.orientation = HORIZ
+                r.gravity = Gravity.CENTER_VERTICAL
+                r.setPadding(dp(14), dp(12), dp(14), dp(12))
+                r.background = roundStroke(if (active) pal.tint else pal.bg, if (active) pal.accent else pal.line, 12, 1f)
+                r.isClickable = true
+                r.addView(tx(label, 14f, if (active) pal.accent else pal.text, active), LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (active) r.addView(tx("✓", 14f, pal.accent, true))
+                r.setOnClickListener {
+                    P.sp(this).edit().putInt("app_sort", idx).apply()
+                    dlg.dismiss()
+                    show(1)
+                }
+                sheet.add(r, 8)
+            }
+
+            val curKb = P.appMinKb(this)
+            val kbOpts = listOf(0 to "Show all apps individually", 100 to "Group small usage (< 100 KB)", 1024 to "Group small usage (< 1 MB)")
+            sheet.add(tx("SMALL USAGE GROUPING", 11.5f, pal.sub, true), 16)
+            for ((valKb, label) in kbOpts) {
+                val active = curKb == valKb
+                val r = LinearLayout(this)
+                r.orientation = HORIZ
+                r.gravity = Gravity.CENTER_VERTICAL
+                r.setPadding(dp(14), dp(12), dp(14), dp(12))
+                r.background = roundStroke(if (active) pal.tint else pal.bg, if (active) pal.accent else pal.line, 12, 1f)
+                r.isClickable = true
+                r.addView(tx(label, 14f, if (active) pal.accent else pal.text, active), LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (active) r.addView(tx("✓", 14f, pal.accent, true))
+                r.setOnClickListener {
+                    P.sp(this).edit().putInt("min_kb", valKb).apply()
+                    dlg.dismiss()
+                    show(1)
+                }
+                sheet.add(r, 8)
+            }
+            sheet.add(btn("Done", true) { dlg.dismiss() }, 16)
+        }
+    }
+
     private fun appsView(): View = screen { col ->
         val header = LinearLayout(this)
         header.orientation = HORIZ
         header.gravity = Gravity.CENTER_VERTICAL
-        header.addView(tx("App usage", 22f, pal.text, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        header.addView(tx("App usage", 24f, pal.text, true), LinearLayout.LayoutParams(0, WRAP, 1f))
         header.addView(segPills(listOf("Mobile", "Wi-Fi"), if (useWifi) 1 else 0) { idx ->
             useWifi = idx == 1
             load()
@@ -1473,20 +1631,6 @@ class MainActivity : Activity() {
         val period = P.appPeriod(this)
         val activeU = appPeriodUsage ?: if (useWifi) wifiUsage else usage
         val w = activeU?.win ?: Cycle.appPeriodRange(this, period, System.currentTimeMillis())
-        val netPrefix = if (useWifi) "Wi-Fi data" else {
-            val sim = P.simSlot(this)
-            if (sim == 0) "Mobile data" else "Mobile data (SIM $sim)"
-        }
-        val totalTxt = if (activeU != null && activeU.ok) " · Total ${fmt(this, activeU.total)}" else ""
-        val rangeLabel = when {
-            w == null -> "$netPrefix · Outside active hours"
-            period == 0 -> "$netPrefix · Today, since ${dts(w.s)}$totalTxt"
-            period == 1 -> "$netPrefix · Yesterday (${dts(w.s)})$totalTxt"
-            period == 2 -> "$netPrefix · Day before (${dts(w.s)})$totalTxt"
-            period == 3 -> "$netPrefix · This month (${dayLabel(w.s)} – now)$totalTxt"
-            else -> "$netPrefix · Prev month (${dayLabel(w.s)} – ${dayLabel(w.e - 1L)})$totalTxt"
-        }
-        col.add(tx(rangeLabel, 12f, pal.sub), 2)
 
         if (Build.VERSION.SDK_INT < 29) {
             col.add(card().add(tx("Per-app network statistics require Android 10 or newer.", 14f, pal.sub)), 12)
@@ -1496,12 +1640,15 @@ class MainActivity : Activity() {
             c.add(btn("Open Usage access settings", true) { openUsage() }, 12)
             col.add(c, 12)
         } else {
-            // Inline search box
+            val pillBg = if (dark) pal.card else 0xFFE9EEF5.toInt()
+            // Search bar with left magnifier + right filter sliders inside container
             val searchWrap = LinearLayout(this)
             searchWrap.orientation = HORIZ
             searchWrap.gravity = Gravity.CENTER_VERTICAL
-            searchWrap.background = roundStroke(pal.card, pal.line, 14, 1f)
-            searchWrap.setPadding(dp(12), dp(2), dp(8), dp(2))
+            searchWrap.background = roundStroke(pillBg, pal.line, 14, 1f)
+            searchWrap.setPadding(dp(12), dp(2), dp(6), dp(2))
+            val searchIcon = IconView(this, 10, pal.sub)
+            searchWrap.addView(searchIcon, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) })
             val et = EditText(this)
             et.hint = "Search apps or original names..."
             et.setText(appQuery)
@@ -1512,12 +1659,17 @@ class MainActivity : Activity() {
             et.isSingleLine = true
             searchWrap.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
             val clrBtn = tx("✕", 14f, pal.sub, true)
-            clrBtn.setPadding(dp(10), dp(8), dp(8), dp(8))
+            clrBtn.setPadding(dp(8), dp(8), dp(6), dp(8))
             clrBtn.visibility = if (appQuery.isNotEmpty()) View.VISIBLE else View.GONE
             searchWrap.addView(clrBtn)
-            col.add(searchWrap, 10)
+            val filterActive = P.appSort(this) != 0 || P.appMinKb(this) != 100
+            val filterBtn = iconBtn(11, "Filter & Sort") { appFilterSheet() }
+            (((filterBtn as? ViewGroup)?.getChildAt(0)) as? IconView)?.tint = if (filterActive) pal.accent else pal.sub
+            filterBtn.setPadding(dp(8), dp(8), dp(8), dp(8))
+            searchWrap.addView(filterBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+            col.add(searchWrap, 12)
 
-            // Period selector & threshold strip (replaces sort chips, defaults to Today)
+            // Period selector pill strip
             val listCol = LinearLayout(this)
             listCol.orientation = VERT
 
@@ -1530,39 +1682,18 @@ class MainActivity : Activity() {
             val periodLabels = listOf("Today", "Yesterday", "Day before yesterday", "This month", "Previous month")
             for ((idx, lbl) in periodLabels.withIndex()) {
                 val active = idx == period
-                val chip = tx(lbl, 12f, if (active) pal.accent else pal.sub, active)
-                chip.setPadding(dp(11), dp(6), dp(11), dp(6))
-                chip.background = roundStroke(if (active) pal.tint else pal.card, if (active) pal.accent else pal.line, 12, 1f)
+                val chip = tx(lbl, 12.5f, if (active) 0xFFFFFFFF.toInt() else pal.text, active)
+                chip.setPadding(dp(14), dp(7), dp(14), dp(7))
+                chip.background = round(if (active) pal.accent else pillBg, 18)
                 chip.isClickable = true
                 chip.setOnClickListener {
                     P.sp(this).edit().putInt("app_period", idx).apply()
                     load()
                 }
-                controlsRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+                controlsRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
             }
-
-            val curKb = P.appMinKb(this)
-            val kbLabel = when (curKb) {
-                0 -> "Threshold: All"
-                1024 -> "Group < 1 MB"
-                else -> "Group < 100 KB"
-            }
-            val kbChip = tx(kbLabel, 12f, if (curKb > 0) pal.accent else pal.sub, curKb > 0)
-            kbChip.setPadding(dp(11), dp(6), dp(11), dp(6))
-            kbChip.background = roundStroke(if (curKb > 0) pal.tint else pal.card, if (curKb > 0) pal.accent else pal.line, 12, 1f)
-            kbChip.isClickable = true
-            kbChip.setOnClickListener {
-                val next = when (curKb) {
-                    100 -> 1024
-                    1024 -> 0
-                    else -> 100
-                }
-                P.sp(this).edit().putInt("min_kb", next).apply()
-                show(1)
-            }
-            controlsRow.addView(kbChip)
             controlsScroll.addView(controlsRow)
-            col.add(controlsScroll, 8)
+            col.add(controlsScroll, 10)
 
             populateAppList(listCol, w)
             col.add(listCol, 4)
@@ -1644,57 +1775,60 @@ class MainActivity : Activity() {
             val loadingTv = tx(if (isMultiDay) "Loading daily breakdown..." else "Loading hourly breakdown...", 12f, pal.sub)
             timelyBox.add(loadingTv, 4)
             Thread {
-                val rawSlots = if (isMultiDay) {
-                    Eng.netQueryUidDaily(this, ar.uid, w, netType)
-                } else {
-                    Eng.netQueryUidHourly(this, ar.uid, w, netType)
-                }
-                val rawSum = rawSlots.sumOf { it.bytes }
-                val scaledSlots = if (rawSum > 0L && ar.total != rawSum) {
-                    rawSlots.map { h -> HourUse(h.s, h.e, (h.bytes.toDouble() * ar.total / rawSum).toLong()) }
-                } else {
-                    rawSlots
-                }
-                val nonZero = scaledSlots.filter { it.bytes > 0L }
-                runOnUiThread {
-                    if (!dlg.isShowing) return@runOnUiThread
-                    timelyBox.removeView(loadingTv)
-                    if (nonZero.isEmpty()) {
-                        timelyBox.add(tx("No detailed usage recorded in this period.", 12f, pal.sub), 4)
+                try {
+                    val rawSlots = if (isMultiDay) {
+                        Eng.netQueryUidDaily(this, ar.uid, w, netType)
                     } else {
-                        val peak = nonZero.maxByOrNull { it.bytes }!!
-                        val peakTitle = if (isMultiDay) {
-                            "Peak day: ${dayLabel(peak.s)} (${fmt(this, peak.bytes)})"
-                        } else {
-                            "Peak: ${tms(peak.s)} – ${tms(peak.e)} (${fmt(this, peak.bytes)})"
-                        }
-                        timelyBox.add(tx(peakTitle, 12f, pal.accent, true), 4)
-                        val hb = BarView(this, pal)
-                        hb.vals = scaledSlots.map { it.bytes.toDouble() }
-                        hb.labels = if (isMultiDay) {
-                            scaledSlots.map { dateOf(it.s).dayOfMonth.toString() }
-                        } else {
-                            scaledSlots.map { tms(it.s).replace(":00", "").replace(" ", "") }
-                        }
-                        val defaultHint = if (isMultiDay) "Tap any bar to see exact day usage." else "Tap any bar to see exact hour usage."
-                        val selTv = tx(defaultHint, 12f, pal.sub)
-                        hb.onBarClick = { idx ->
-                            if (idx in scaledSlots.indices) {
-                                val h = scaledSlots[idx]
-                                selTv.text = if (isMultiDay) {
-                                    "${dayLabel(h.s)}: ${fmt(this, h.bytes)}"
-                                } else {
-                                    "${tms(h.s)} – ${tms(h.e)}: ${fmt(this, h.bytes)}"
-                                }
-                                selTv.setTextColor(pal.accent)
-                            } else {
-                                selTv.text = defaultHint
-                                selTv.setTextColor(pal.sub)
-                            }
-                        }
-                        timelyBox.addView(hb, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(6) })
-                        timelyBox.add(selTv, 4)
+                        Eng.netQueryUidHourly(this, ar.uid, w, netType)
                     }
+                    val rawSum = rawSlots.sumOf { it.bytes }
+                    val scaledSlots = if (rawSum > 0L && ar.total != rawSum) {
+                        rawSlots.map { h -> HourUse(h.s, h.e, (h.bytes.toDouble() * ar.total / rawSum).toLong()) }
+                    } else {
+                        rawSlots
+                    }
+                    val nonZero = scaledSlots.filter { it.bytes > 0L }
+                    runOnUiThread {
+                        if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                        timelyBox.removeView(loadingTv)
+                        if (nonZero.isEmpty()) {
+                            timelyBox.add(tx("No detailed usage recorded in this period.", 12f, pal.sub), 4)
+                        } else {
+                            val peak = nonZero.maxByOrNull { it.bytes }!!
+                            val peakTitle = if (isMultiDay) {
+                                "Peak day: ${dayLabel(peak.s)} (${fmt(this, peak.bytes)})"
+                            } else {
+                                "Peak: ${tms(peak.s)} – ${tms(peak.e)} (${fmt(this, peak.bytes)})"
+                            }
+                            timelyBox.add(tx(peakTitle, 12f, pal.accent, true), 4)
+                            val hb = BarView(this, pal)
+                            hb.vals = scaledSlots.map { it.bytes.toDouble() }
+                            hb.labels = if (isMultiDay) {
+                                scaledSlots.map { dateOf(it.s).dayOfMonth.toString() }
+                            } else {
+                                scaledSlots.map { tms(it.s).replace(":00", "").replace(" ", "") }
+                            }
+                            val defaultHint = if (isMultiDay) "Tap any bar to see exact day usage." else "Tap any bar to see exact hour usage."
+                            val selTv = tx(defaultHint, 12f, pal.sub)
+                            hb.onBarClick = { idx ->
+                                if (idx in scaledSlots.indices) {
+                                    val h = scaledSlots[idx]
+                                    selTv.text = if (isMultiDay) {
+                                        "${dayLabel(h.s)}: ${fmt(this, h.bytes)}"
+                                    } else {
+                                        "${tms(h.s)} – ${tms(h.e)}: ${fmt(this, h.bytes)}"
+                                    }
+                                    selTv.setTextColor(pal.accent)
+                                } else {
+                                    selTv.text = defaultHint
+                                    selTv.setTextColor(pal.sub)
+                                }
+                            }
+                            timelyBox.addView(hb, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(6) })
+                            timelyBox.add(selTv, 4)
+                        }
+                    }
+                } catch (_: Throwable) {
                 }
             }.start()
         }
@@ -1754,7 +1888,7 @@ class MainActivity : Activity() {
             setDimAmount(0.5f)
         }
         dlg.setCanceledOnTouchOutside(true)
-        dlg.show()
+        safeShowDialog(dlg)
     }
 
     private fun renameAppDialog(ar: AppRow) {
@@ -2187,8 +2321,9 @@ class MainActivity : Activity() {
     private fun dayDialog(d: Day, live: Boolean, readOnly: Boolean = false) {
         val dlg = Dialog(this)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val frac = (d.total.toDouble() / d.lim).toFloat()
-        val pct = (d.total * 100 / d.lim).toInt()
+        val safeLim = d.lim.coerceAtLeast(1L)
+        val frac = (d.total.toDouble() / safeLim).toFloat()
+        val pct = DataMath.percentUsed(d.total, safeLim)
         val barCol = if (frac >= 1f) pal.bad else if (frac >= 0.75f) pal.warn else pal.good
         val cyc = d.e - d.s > 36 * 3_600_000L
         val q = quality(d, live)
@@ -2295,7 +2430,7 @@ class MainActivity : Activity() {
             w.setDimAmount(0.5f)
         }
         dlg.setCanceledOnTouchOutside(true)
-        dlg.show()
+        safeShowDialog(dlg)
     }
 
     private fun editDay(d: Day) {
@@ -2401,11 +2536,16 @@ class MainActivity : Activity() {
                     dlg.dismiss()
                     val rx = if (d.total > 0) (newTotal * (d.rx.toDouble() / d.total)).toLong() else newTotal
                     Thread {
-                        Db.get(this).force(d.copy(rx = rx, tx = newTotal - rx, cor = 1))
-                        DataFlowWidgetHub.refreshAllWidgets(this)
-                        runOnUiThread {
-                            toast("Saved.")
-                            load()
+                        try {
+                            Db.get(this).force(d.copy(rx = rx, tx = newTotal - rx, cor = 1))
+                            DataFlowWidgetHub.refreshAllWidgets(this)
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    toast("Saved.")
+                                    load()
+                                }
+                            }
+                        } catch (_: Throwable) {
                         }
                     }.start()
                 },
@@ -2422,11 +2562,16 @@ class MainActivity : Activity() {
             destructive = true
         ) {
             Thread {
-                Db.get(this).delete(d.s)
-                DataFlowWidgetHub.refreshAllWidgets(this)
-                runOnUiThread {
-                    toast("Record removed.")
-                    load()
+                try {
+                    Db.get(this).delete(d.s)
+                    DataFlowWidgetHub.refreshAllWidgets(this)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            toast("Record removed.")
+                            load()
+                        }
+                    }
+                } catch (_: Throwable) {
                 }
             }.start()
         }
@@ -2973,11 +3118,9 @@ class MainActivity : Activity() {
                 updSub,
                 pillAction(updBadge, true, pal.accent) { checkUpdatesManually() }
             ),
-            row("Developer", "Always ON", null),
             linkRow("GitHub", "omsn1528", 9, "https://github.com/omsn1528"),
             row("Privacy", "Local usage · GitHub updates") { privacySheet() }
         )
-        col.add(ct("Always ON", 13f, pal.sub, true), 20)
     }
 
     private fun maybeAutoCheckUpdate() {
@@ -2993,27 +3136,30 @@ class MainActivity : Activity() {
         if (lastAutoUpdateAttemptMs != 0L && now - lastAutoUpdateAttemptMs < 15 * 60_000L) return
         if (!AppUpdater.isOnline(this)) return
         bgExec.execute {
-            val res = AppUpdater.checkForUpdate(this)
-            when (res) {
-                is UpdateCheckState.Available -> {
-                    lastAutoUpdateAttemptMs = System.currentTimeMillis()
-                    cachedAvailableUpdate = res.manifest
-                    if (!AppUpdater.shouldSuppressAutoPrompt(this, res.manifest.versionCode)) {
-                        runOnUiThread {
-                            if (!isFinishing && !isDestroyed && !onboarding && !updateSheetOpen) {
-                                if (tab == 4) show(4)
-                                showUpdateSheet(res.manifest, autoTriggered = true)
+            try {
+                val res = AppUpdater.checkForUpdate(this)
+                when (res) {
+                    is UpdateCheckState.Available -> {
+                        lastAutoUpdateAttemptMs = System.currentTimeMillis()
+                        cachedAvailableUpdate = res.manifest
+                        if (!AppUpdater.shouldSuppressAutoPrompt(this, res.manifest.versionCode)) {
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed && !onboarding && !updateSheetOpen) {
+                                    if (tab == 4) show(4)
+                                    showUpdateSheet(res.manifest, autoTriggered = true)
+                                }
                             }
                         }
                     }
+                    is UpdateCheckState.UpToDate -> {
+                        lastAutoUpdateAttemptMs = System.currentTimeMillis()
+                        cachedAvailableUpdate = null
+                    }
+                    is UpdateCheckState.Error -> {
+                        // Allow retry on next resume
+                    }
                 }
-                is UpdateCheckState.UpToDate -> {
-                    lastAutoUpdateAttemptMs = System.currentTimeMillis()
-                    cachedAvailableUpdate = null
-                }
-                is UpdateCheckState.Error -> {
-                    // Allow retry on next resume
-                }
+            } catch (_: Throwable) {
             }
         }
     }
@@ -3026,25 +3172,28 @@ class MainActivity : Activity() {
             val closeBtn = btn("Close") { dlg.dismiss() }
             sheet.add(closeBtn, 16)
             Thread {
-                val res = AppUpdater.checkForUpdate(this)
-                runOnUiThread {
-                    if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
-                    when (res) {
-                        is UpdateCheckState.Available -> {
-                            cachedAvailableUpdate = res.manifest
-                            dlg.dismiss()
-                            showUpdateSheet(res.manifest, autoTriggered = false)
-                        }
-                        is UpdateCheckState.UpToDate -> {
-                            cachedAvailableUpdate = null
-                            statusTv.text = "You're already on the latest version (v${res.currentVersionName})."
-                            statusTv.setTextColor(pal.good)
-                        }
-                        is UpdateCheckState.Error -> {
-                            statusTv.text = res.message
-                            statusTv.setTextColor(pal.bad)
+                try {
+                    val res = AppUpdater.checkForUpdate(this)
+                    runOnUiThread {
+                        if (!dlg.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                        when (res) {
+                            is UpdateCheckState.Available -> {
+                                cachedAvailableUpdate = res.manifest
+                                dlg.dismiss()
+                                showUpdateSheet(res.manifest, autoTriggered = false)
+                            }
+                            is UpdateCheckState.UpToDate -> {
+                                cachedAvailableUpdate = null
+                                statusTv.text = "You're already on the latest version (v${res.currentVersionName})."
+                                statusTv.setTextColor(pal.good)
+                            }
+                            is UpdateCheckState.Error -> {
+                                statusTv.text = res.message
+                                statusTv.setTextColor(pal.bad)
+                            }
                         }
                     }
+                } catch (_: Throwable) {
                 }
             }.start()
         }
@@ -3367,7 +3516,7 @@ class MainActivity : Activity() {
             setDimAmount(0.5f)
         }
         dlg.setCanceledOnTouchOutside(true)
-        dlg.show()
+        safeShowDialog(dlg)
     }
 
     private fun simSelectDialog() {
@@ -4082,10 +4231,13 @@ class MainActivity : Activity() {
         nav.visibility = View.VISIBLE
         applyBottomInset()
         Thread {
-            if (sp.getLong("ts_s", 0L) != 0L) Eng.cutSession(this)
-            Eng.schedule(this)
-            DataFlowWidgetHub.refreshAllWidgets(this)
-            runOnUiThread { go(0) }
+            try {
+                if (sp.getLong("ts_s", 0L) != 0L) Eng.cutSession(this)
+                Eng.schedule(this)
+                DataFlowWidgetHub.refreshAllWidgets(this)
+            } catch (_: Throwable) {
+            }
+            runOnUiThread { if (!isFinishing && !isDestroyed) go(0) }
         }.start()
     }
 
@@ -4523,7 +4675,6 @@ class MainActivity : Activity() {
             if (obPage == 3) finishOnboarding() else { obPage++; showOnboarding() }
         }, LinearLayout.LayoutParams(0, WRAP, 2f).apply { if (obPage > 0) leftMargin = dp(6) })
         col.add(navRow, 20)
-        col.add(ct("Always ON", 12.5f, pal.sub, true), 20)
     }
 
 }

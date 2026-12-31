@@ -88,4 +88,30 @@ class DataMathTest {
         assertEquals(1_000_000_000L, DataMath.dailyTargetBytes(false, 2_000_000_000L, 30_000_000_000L, days))
         assertEquals(2_000_000_000L, DataMath.dailyTargetBytes(true, 2_000_000_000L, 30_000_000_000L, days))
     }
+
+    @Test
+    fun dualAndWorkUidClassificationAndFormatting() {
+        val miuiDualUid = 999 * 100_000 + 10_234
+        val samsungDualUid = 95 * 100_000 + 10_401
+        val workUid = 10 * 100_000 + 10_512
+        val primaryUid = 10_234
+
+        assertEquals(999, DataMath.userIdOf(miuiDualUid))
+        assertEquals(10_234, DataMath.appIdOf(miuiDualUid))
+        assertEquals(DataMath.UidProfileKind.DUAL, DataMath.profileKindOf(miuiDualUid))
+        assertEquals(DataMath.UidProfileKind.DUAL, DataMath.profileKindOf(samsungDualUid))
+        assertEquals(DataMath.UidProfileKind.WORK, DataMath.profileKindOf(workUid))
+        assertEquals(DataMath.UidProfileKind.NONE, DataMath.profileKindOf(primaryUid))
+
+        assertEquals("WhatsApp (Dual)", DataMath.formatProfileLabel("WhatsApp", miuiDualUid))
+        assertEquals("WhatsApp (Dual)", DataMath.formatProfileLabel("WhatsApp (Dual)", miuiDualUid))
+        assertEquals("Slack (Work)", DataMath.formatProfileLabel("Slack", workUid))
+        assertEquals("WhatsApp", DataMath.formatProfileLabel("WhatsApp", primaryUid))
+
+        assertEquals("com.whatsapp", DataMath.stripUidPackageSuffix("com.whatsapp:999"))
+        assertEquals("com.whatsapp", DataMath.stripUidPackageSuffix("com.whatsapp@999"))
+        assertNull(DataMath.stripUidPackageSuffix("android.uid.system:1000"))
+        assertNull(DataMath.stripUidPackageSuffix("shared:1000"))
+    }
 }
+

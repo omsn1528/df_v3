@@ -35,9 +35,9 @@ abstract class BaseDataFlowWidgetProvider(private val kind: WidgetKind) : AppWid
                     appWidgetManager.updateAppWidget(id, WidgetRenderer.buildRemoteViews(context, cfg, snap, opts))
                 }
                 DataFlowWidgetHub.syncBackgroundJob(context)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             } finally {
-                pending.finish()
+                try { pending.finish() } catch (_: Throwable) {}
             }
         }
     }
@@ -57,9 +57,9 @@ abstract class BaseDataFlowWidgetProvider(private val kind: WidgetKind) : AppWid
                     appWidgetId,
                     WidgetRenderer.buildRemoteViews(context, cfg, snap, newOptions)
                 )
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             } finally {
-                pending.finish()
+                try { pending.finish() } catch (_: Throwable) {}
             }
         }
     }
@@ -68,14 +68,14 @@ abstract class BaseDataFlowWidgetProvider(private val kind: WidgetKind) : AppWid
         super.onDeleted(context, appWidgetIds)
         for (id in appWidgetIds) WidgetPrefs.delete(context, id)
         executor.execute {
-            DataFlowWidgetHub.syncBackgroundJob(context)
+            try { DataFlowWidgetHub.syncBackgroundJob(context) } catch (_: Throwable) {}
         }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         executor.execute {
-            DataFlowWidgetHub.syncBackgroundJob(context)
+            try { DataFlowWidgetHub.syncBackgroundJob(context) } catch (_: Throwable) {}
         }
     }
 
@@ -94,9 +94,9 @@ abstract class BaseDataFlowWidgetProvider(private val kind: WidgetKind) : AppWid
                     } else {
                         DataFlowWidgetHub.refreshAllWidgets(context, u)
                     }
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 } finally {
-                    pending.finish()
+                    try { pending.finish() } catch (_: Throwable) {}
                 }
             }
         }
@@ -119,8 +119,9 @@ class WidgetRefreshJobService : JobService() {
         Thread {
             try {
                 Eng.tick(applicationContext)
+            } catch (_: Throwable) {
             } finally {
-                jobFinished(params, false)
+                try { jobFinished(params, false) } catch (_: Throwable) {}
             }
         }.start()
         return true

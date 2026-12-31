@@ -162,7 +162,7 @@ object AppUpdater {
     private const val MANIFEST_URL =
         "https://github.com/omsn1528/df_v3/releases/download/latest/latest-update.json"
     private const val RELEASE_TAG_FALLBACK_APK =
-        "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3.apk"
+        "https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.4.apk"
 
     private const val KEY_SNOOZE_UNTIL = "upd_snooze_until"
     private const val KEY_SNOOZE_LABEL = "upd_snooze_lbl"
@@ -253,9 +253,9 @@ object AppUpdater {
 
     fun currentVersionName(c: Context): String {
         return try {
-            c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "2.3"
+            c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "2.4"
         } catch (_: Exception) {
-            "2.3"
+            "2.4"
         }
     }
 
@@ -308,7 +308,7 @@ object AppUpdater {
                 ?: return UpdateCheckState.Error("No published update manifest found yet.")
             val j = JSONObject(jsonText)
             val remoteCode = j.optLong("versionCode", 0L)
-            val remoteName = j.optString("versionName", "2.2").ifBlank { "2.2" }
+            val remoteName = j.optString("versionName", "2.4").ifBlank { "2.4" }
             val buildDate = j.optString("buildDate", "")
             val signedCert = j.optString("signedCertSha256", "").uppercase()
             val debugCert = j.optString("debugCertSha256", "").uppercase()
@@ -510,7 +510,7 @@ object AppUpdater {
                 useCaches = false
                 instanceFollowRedirects = false
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "DataFlow-Android/2.3")
+                setRequestProperty("User-Agent", "DataFlow-Android/2.4")
             }
             val code = c.responseCode
             if (code in 300..399) {

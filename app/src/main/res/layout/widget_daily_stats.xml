@@ -3,7 +3,7 @@
     android:id="@+id/stats_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_bg_trans_dark"
     android:orientation="vertical"
     android:padding="14dp">
 
@@ -26,14 +26,14 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
                 android:text="DAILY USAGE · 7 DAYS"
-                android:textColor="#9AA3B2"
-                android:textSize="10sp"
+                android:textColor="#D0D8E8"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
                 android:gravity="bottom"
                 android:orientation="horizontal">
 
@@ -42,9 +42,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:singleLine="true"
-                    android:text="1.44 GB"
-                    android:textColor="#F3F5F8"
-                    android:textSize="19sp"
+                    android:text="154.4 MB"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19.5sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -52,25 +52,23 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:text="today"
-                    android:textColor="#9AA3B2"
+                    android:singleLine="true"
+                    android:text="today · updated 12:48 pm"
+                    android:textColor="#B8C2D4"
                     android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
 
         <TextView
             android:id="@+id/stats_refresh"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_dark"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_circle_btn_dark"
             android:contentDescription="Refresh daily stats widget"
-            android:paddingLeft="8dp"
-            android:paddingTop="3dp"
-            android:paddingRight="8dp"
-            android:paddingBottom="3dp"
+            android:gravity="center"
             android:text="↻"
-            android:textColor="#3DB2FF"
-            android:textSize="12sp"
+            android:textColor="#D8E2F2"
+            android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -79,12 +77,12 @@
         android:id="@+id/stats_chart_img"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:contentDescription="Seven day usage mini bar chart"
         android:scaleType="fitXY" />
 
-    <!-- Bottom Strip: Yesterday, Daily Average, Target -->
+    <!-- Bottom Strip: Yesterday, Daily Average, Target (visible when density = Expanded) -->
     <LinearLayout
         android:id="@+id/stats_footer_row"
         android:layout_width="match_parent"

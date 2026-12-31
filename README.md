@@ -56,7 +56,7 @@
 
 - **OS:** Android 7.0+ (API 24 or higher)
 - **CPU Architecture:** Universal APK — compatible with **BOTH 64-bit ARM (`arm64-v8a`) and 32-bit ARM (`armeabi-v7a`)**, plus `x86` / `x86_64` *(DataFlow uses pure Kotlin DEX bytecode with zero native `.so` libraries, so one signed APK fits nearly every phone; dedicated 32-bit / 64-bit APKs are split automatically via `-PsplitAbiApks=true` only when needed)*
-- **Recommended Download:** **`DataFlow-v2.3.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest)
+- **Recommended Download:** **`DataFlow-v2.4.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest)
 - **Memory & Storage:** Lightweight native Android UI (< 15 MB installed footprint, 30-day rolling history)
 - **Permissions:**
   - **Usage access (`PACKAGE_USAGE_STATS`, optional):** Enables exact system network stats, per-app usage, SIM filtering, and hourly charts (falls back cleanly to `TrafficStats` snapshots without it)
@@ -69,7 +69,7 @@
 ## Quick Start & Usage Guide
 
 ### 1. Install & Grant Optional Usage Access
-1. Download and install **`DataFlow-v2.3.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest).
+1. Download and install **`DataFlow-v2.4.apk`** from [**Releases**](https://github.com/omsn1528/df_v3/releases/latest).
 2. Complete the quick setup wizard—grant **Usage access** for exact carrier-grade totals and per-app tracking, plus **Notifications** for quota and spike alerts.
 3. **Battery Optimization:** Set DataFlow to **Unrestricted** if you enable ongoing live status notifications or Smart High Usage Detection.
 
@@ -101,7 +101,7 @@ Open **Settings → Home Screen Widgets** to pin any of DataFlow's 3 widgets dir
 - **Flexible Quota & Rollover Rules:** Daily custom-hour windows, optional second daily window, monthly billing cycles (`1`–`28`), weekend overrides, and unused data rollover.
 - **Smart High Usage Detection (`SmartUsageEngine.kt`):** Learns normal per-app mobile rates locally and alerts cleanly when an app spikes abnormally (e.g., *"YouTube is using data rapidly"*), with *STOP APP DATA* / *OK* feedback.
 - **Configurable Data Usage Alerts:** Toggleable percentage alerts (`1%`–`300%`) plus auto-enabling live ongoing status notification at custom thresholds.
-- **Dual-SIM, Wi-Fi & Per-App Controls:** Switch between *All*, *SIM 1*, or *SIM 2*, toggle Mobile vs. Wi-Fi, and clean up small `< 100 KB` background traces.
+- **Dual-SIM, Dual Apps, Wi-Fi & Per-App Controls:** Switch between *All*, *SIM 1*, or *SIM 2*, toggle Mobile vs. Wi-Fi, automatically track Dual/Clone & Work profile apps, and group small `< 100 KB` traces.
 - **Fast Caching & 30-Day History Cap:** Batched hourly queries and lightweight snapshot caching keep cold-start loads fast while capping history storage to 30 days.
 - **Backups & Exports:** Export clean CSV reports or back up and restore validated JSON snapshots (plus Compare Sources diagnostics).
 - **Signed In-App GitHub Updater (`AppUpdater.kt`):** Fetches `latest-update.json` from the rolling `latest` release, verifies APK SHA-256 and signing certificate match, downloads with live progress, and launches Android `PackageInstaller`.
@@ -131,13 +131,13 @@ Open **Settings → Home Screen Widgets** to pin any of DataFlow's 3 widgets dir
   ```bash
   ./gradlew testDebugUnitTest lintDebug assembleDebug
   ```
-- **Signed Release APK & AAB (plus optional 32-bit / 64-bit ABI Splits):**
+- **Signed Release APK (plus optional 32-bit / 64-bit ABI Splits):**
   Configure untracked `keystore.properties` (see `keystore.properties.example`) or repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`:
   ```bash
-  ./gradlew assembleRelease bundleRelease -PrequireReleaseSigning=true
+  ./gradlew assembleRelease -PrequireReleaseSigning=true
   # Add -PsplitAbiApks=true to emit dedicated 64-bit (arm64-v8a), 32-bit (armeabi-v7a), x86_64 & universal APKs
   ```
-- **Automated GitHub Releases:** Every push to `main` builds tests, signs with `dataflow-upload.jks`, verifies certificates via `apksigner`, generates `SHA256SUMS.txt`, `latest-update.json` (with `abiVariants` support when split), and structured `RELEASE_NOTES.md`, and publishes to the rolling `latest` release.
+- **Automated GitHub Releases:** Every push to `main` builds unit tests, signs the release APK with `dataflow-upload.jks`, verifies certificates via `apksigner`, generates `SHA256SUMS.txt`, `latest-update.json` (with `abiVariants` support when split), and structured `RELEASE_NOTES.md`, and publishes to the rolling `latest` release.
 
 ---
 

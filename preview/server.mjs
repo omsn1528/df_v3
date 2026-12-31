@@ -12,14 +12,13 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT_APP || 3000);
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const ZIP_PATH = path.join(ROOT, 'DataFlow-AndroidStudio.zip');
-const APK_PATH = path.join(ROOT, 'app/build/outputs/apk/debug/app-debug.apk');
-const APK_ZIP_PATH = path.join(__dirname, 'DataFlow-debug-apk.zip');
+const APK_PATH = path.join(ROOT, 'app/build/outputs/apk/release/app-release.apk');
+const APK_ZIP_PATH = path.join(__dirname, 'DataFlow-v2.4-apk.zip');
 
 const MANIFEST_URL =
   'https://github.com/omsn1528/df_v3/releases/download/latest/latest-update.json';
 const RELEASE_APK_URLS = [
-  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3-debug.apk',
-  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.3.apk',
+  'https://github.com/omsn1528/df_v3/releases/download/latest/DataFlow-v2.4.apk',
 ];
 const RELEASE_PAGE_URL = 'https://github.com/omsn1528/df_v3/releases/tag/latest';
 
@@ -123,7 +122,7 @@ function ensureApkZipFromLocal() {
   if (apkSt?.isFile() && apkSt.size >= 50_000 && (!zipSt?.isFile() || zipSt.mtimeMs < apkSt.mtimeMs)) {
     const apkBuf = fs.readFileSync(APK_PATH);
     if (isZipMagic(apkBuf)) {
-      const zipBuf = createStoredZipBuffer('DataFlow-debug.apk', apkBuf);
+      const zipBuf = createStoredZipBuffer('DataFlow-v2.4.apk', apkBuf);
       writeAtomic(APK_ZIP_PATH, zipBuf);
       return true;
     }
@@ -136,12 +135,11 @@ async function syncApkFromGitHubRelease() {
   try {
     const mRes = await fetch(MANIFEST_URL, {
       redirect: 'follow',
-      headers: { 'User-Agent': 'DataFlow-Preview/2.3' },
+      headers: { 'User-Agent': 'DataFlow-Preview/2.4' },
       signal: AbortSignal.timeout(8_000),
     });
     if (mRes.ok) {
       const mJson = await mRes.json();
-      if (mJson?.debugApkUrl) candidates.push(mJson.debugApkUrl);
       if (mJson?.signedApkUrl) candidates.push(mJson.signedApkUrl);
     }
   } catch {
@@ -154,7 +152,7 @@ async function syncApkFromGitHubRelease() {
     try {
       const res = await fetch(url, {
         redirect: 'follow',
-        headers: { 'User-Agent': 'DataFlow-Preview/2.3' },
+        headers: { 'User-Agent': 'DataFlow-Preview/2.4' },
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) continue;
@@ -162,7 +160,7 @@ async function syncApkFromGitHubRelease() {
       const buf = Buffer.from(arr);
       if (!isZipMagic(buf)) continue;
       writeAtomic(APK_PATH, buf);
-      const zipBuf = createStoredZipBuffer('DataFlow-debug.apk', buf);
+      const zipBuf = createStoredZipBuffer('DataFlow-v2.4.apk', buf);
       writeAtomic(APK_ZIP_PATH, zipBuf);
       lastSyncOkMs = Date.now();
       return true;
@@ -285,16 +283,21 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (urlPath === '/download/DataFlow-debug-apk.zip') {
+  if (urlPath === '/download/DataFlow-v2.4-apk.zip' || urlPath === '/download/DataFlow-debug-apk.zip') {
     await ensureLatestApk();
-    sendFile(res, APK_ZIP_PATH, 'application/zip', 'DataFlow-debug-apk.zip');
+    sendFile(res, APK_ZIP_PATH, 'application/zip', 'DataFlow-v2.4-apk.zip');
     return;
   }
 
-  if (urlPath === '/download/app-debug.apk' || urlPath === '/download/DataFlow-debug.apk') {
+  if (
+    urlPath === '/download/DataFlow-v2.4.apk' ||
+    urlPath === '/download/app-release.apk' ||
+    urlPath === '/download/app-debug.apk' ||
+    urlPath === '/download/DataFlow-debug.apk'
+  ) {
     await ensureLatestApk();
     if (safeStat(APK_PATH)?.isFile()) {
-      sendFile(res, APK_PATH, 'application/vnd.android.package-archive', 'DataFlow-debug.apk');
+      sendFile(res, APK_PATH, 'application/vnd.android.package-archive', 'DataFlow-v2.4.apk');
     } else {
       res.writeHead(302, { Location: RELEASE_APK_URLS[0] });
       res.end();
@@ -304,13 +307,13 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === '/api/bundle/apk') {
     await ensureLatestApk();
-    sendJsonBundle(res, APK_PATH, 'DataFlow-debug.apk', 'application/vnd.android.package-archive');
+    sendJsonBundle(res, APK_PATH, 'DataFlow-v2.4.apk', 'application/vnd.android.package-archive');
     return;
   }
 
   if (urlPath === '/api/bundle/apk-zip') {
     await ensureLatestApk();
-    sendJsonBundle(res, APK_ZIP_PATH, 'DataFlow-debug-apk.zip', 'application/zip');
+    sendJsonBundle(res, APK_ZIP_PATH, 'DataFlow-v2.4-apk.zip', 'application/zip');
     return;
   }
 
@@ -331,8 +334,8 @@ const server = http.createServer(async (req, res) => {
     const payload = JSON.stringify({
       appName: 'DataFlow',
       packageId: 'app.viday',
-      versionName: '2.3',
-      versionCode: 5,
+      versionName: '2.4',
+      versionCode: 6,
       releaseUrl: RELEASE_PAGE_URL,
       zipAvailable: Boolean(zipSt?.isFile()),
       zipSize: zipSt?.size ?? 0,

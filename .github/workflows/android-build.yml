@@ -174,53 +174,46 @@ jobs:
           keytool -list -keystore "$KEYSTORE_TMP" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null
           echo "KEYSTORE_PATH=$KEYSTORE_TMP" >> "$GITHUB_ENV"
 
-      - name: Build Signed Release APK and AAB
+      - name: Build Signed Release APK
         if: steps.signing_check.outputs.ready == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease bundleRelease -PrequireReleaseSigning=true -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" -PsplitAbiApks="$SPLIT_ABI_APKS"
+        run: ./gradlew assembleRelease -PrequireReleaseSigning=true -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" -PsplitAbiApks="$SPLIT_ABI_APKS"
 
       - name: Build Unsigned Verification Check (PR without secrets)
         if: steps.signing_check.outputs.ready != 'true'
-        run: ./gradlew assembleRelease bundleRelease -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" -PsplitAbiApks="$SPLIT_ABI_APKS"
+        run: ./gradlew assembleRelease -PciVersionCode="$CI_VERSION_CODE" -PciBuildDate="$CI_BUILD_DATE" -PsplitAbiApks="$SPLIT_ABI_APKS"
 
-      - name: Verify APK and AAB Signing Certificates
+      - name: Verify APK Signing Certificates
         if: steps.signing_check.outputs.ready == 'true'
         run: |
           APK_FILE="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_FILE" ] && [ -f "app/build/outputs/apk/release/app-universal-release.apk" ]; then
             APK_FILE="app/build/outputs/apk/release/app-universal-release.apk"
           fi
-          AAB_FILE="app/build/outputs/bundle/release/app-release.aab"
           test -f "$APK_FILE"
-          test -f "$AAB_FILE"
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
           for rel_apk in app/build/outputs/apk/release/*.apk; do
             "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$rel_apk"
           done
-          jarsigner -verify "$AAB_FILE"
 
       - name: Package Signed Artifacts and Generate SHA-256 Checksums
         if: steps.signing_check.outputs.ready == 'true'
         run: |
-          VERSION_TAG="${GITHUB_REF_NAME:-v2.3}"
+          VERSION_TAG="${GITHUB_REF_NAME:-v2.4}"
           mkdir -p release-artifacts
           UNI_REL="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$UNI_REL" ]; then UNI_REL="app/build/outputs/apk/release/app-universal-release.apk"; fi
-          UNI_DBG="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$UNI_DBG" ]; then UNI_DBG="app/build/outputs/apk/debug/app-universal-debug.apk"; fi
           cp "$UNI_REL" "release-artifacts/DataFlow-${VERSION_TAG}.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "release-artifacts/DataFlow-${VERSION_TAG}.aab"
-          cp "$UNI_DBG" "release-artifacts/DataFlow-${VERSION_TAG}-debug.apk"
           [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-64bit-arm64-v8a.apk"
           [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-32bit-armeabi-v7a.apk"
           [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "release-artifacts/DataFlow-${VERSION_TAG}-x86_64.apk"
           (
             cd release-artifacts
-            sha256sum *.apk *.aab > SHA256SUMS.txt
+            sha256sum *.apk > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
           cat release-artifacts/SHA256SUMS.txt
@@ -228,18 +221,26 @@ jobs:
           import datetime, os, re, subprocess
 
           commits = subprocess.check_output(
-              ["git", "log", "-n", "12", "--pretty=format:%s"], text=True
+              ["git", "log", "-n", "10", "--pretty=format:%s"], text=True
           ).splitlines()
           items = [c.strip() for c in commits if c.strip() and not c.strip().lower().startswith("merge ")]
           gradle_txt = open("app/build.gradle.kts").read()
           m_ver = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_txt)
-          ver_name = m_ver.group(1) if m_ver else "2.3"
+          ver_name = m_ver.group(1) if m_ver else "2.4"
           ver_tag = os.environ.get("GITHUB_REF_NAME", f"v{ver_name}")
-          ci_code = os.environ.get("CI_VERSION_CODE", "5")
+          ci_code = os.environ.get("CI_VERSION_CODE", "6")
           iso_date = datetime.datetime.utcnow().strftime("%Y-%m-%d")
           sums_txt = open("release-artifacts/SHA256SUMS.txt").read().strip()
 
-          bullets = "\n".join(f"- {c}" for c in items[:8]) if items else "- Performance, stability & in-app updater improvements"
+          highlights = [
+              "**App Stability & Crash Fix:** Fixed 2–3s startup crashes caused by foreground service start timing, concurrent icon decoding, NetworkStats cursor leaks, and dialog window races.",
+              "**Dual App & Work Profile Counting:** Added full UID and network bucket capture for Dual/Clone apps (MIUI/HyperOS, Samsung Dual Messenger, ColorOS) and Work profiles.",
+              "**UI/UX Redesign:** Redesigned App Usage tab (cleaner header, search bar with inline filter/sort sheet, crisp pills & usage rows) and refreshed all 3 frosted glassmorphic home screen widgets.",
+              "**About Cleanup & Streamlined Release:** Removed Developer Always ON labels and dropped debug APK & AAB bundle clutter from releases.",
+          ]
+          bullets = "\n".join(f"- {h}" for h in highlights)
+          if items:
+              bullets += "\n" + "\n".join(f"- {c}" for c in items[:5])
           notes = "\n".join([
               f"## [{ver_name}] - {iso_date}",
               "",
@@ -277,7 +278,6 @@ jobs:
           retention-days: 30
           path: |
             release-artifacts/*.apk
-            release-artifacts/*.aab
             release-artifacts/SHA256SUMS.txt
 
       - name: Upload Unsigned CI Artifacts (when signing secrets unavailable)
@@ -287,42 +287,25 @@ jobs:
           name: dataflow-ci-unsigned
           retention-days: 14
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
 
       - name: Package Latest Release APK Bundle (main / workflow_dispatch)
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
-        env:
-          SIGNING_READY: ${{ steps.signing_check.outputs.ready }}
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
         run: |
           mkdir -p latest-release
-          VER_NAME=$(python3 -c 'import re; m=re.search(r"versionName\s*=\s*\"([^\"]+)\"", open("app/build.gradle.kts").read()); print(m.group(1) if m else "2.3")')
-          UNI_DBG="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$UNI_DBG" ]; then UNI_DBG="app/build/outputs/apk/debug/app-universal-debug.apk"; fi
-          cp "$UNI_DBG" "latest-release/DataFlow-v${VER_NAME}-debug.apk"
-
+          VER_NAME=$(python3 -c 'import re; m=re.search(r"versionName\s*=\s*\"([^\"]+)\"", open("app/build.gradle.kts").read()); print(m.group(1) if m else "2.4")')
           UNI_REL="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$UNI_REL" ]; then UNI_REL="app/build/outputs/apk/release/app-universal-release.apk"; fi
-          if [ "$SIGNING_READY" = "true" ] && [ -f "$UNI_REL" ]; then
-            cp "$UNI_REL" "latest-release/DataFlow-v${VER_NAME}.apk"
-          fi
-          if [ "$SIGNING_READY" = "true" ] && [ -f app/build/outputs/bundle/release/app-release.aab ]; then
-            cp app/build/outputs/bundle/release/app-release.aab "latest-release/DataFlow-v${VER_NAME}.aab"
-          fi
+          test -f "$UNI_REL"
+          cp "$UNI_REL" "latest-release/DataFlow-v${VER_NAME}.apk"
 
-          if [ "$SIGNING_READY" = "true" ]; then
-            [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "latest-release/DataFlow-v${VER_NAME}-64bit-arm64-v8a.apk"
-            [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "latest-release/DataFlow-v${VER_NAME}-32bit-armeabi-v7a.apk"
-            [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "latest-release/DataFlow-v${VER_NAME}-x86_64.apk"
-          fi
-          [ -f app/build/outputs/apk/debug/app-arm64-v8a-debug.apk ] && cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk "latest-release/DataFlow-v${VER_NAME}-64bit-arm64-v8a-debug.apk"
-          [ -f app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk ] && cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk "latest-release/DataFlow-v${VER_NAME}-32bit-armeabi-v7a-debug.apk"
-          [ -f app/build/outputs/apk/debug/app-x86_64-debug.apk ] && cp app/build/outputs/apk/debug/app-x86_64-debug.apk "latest-release/DataFlow-v${VER_NAME}-x86_64-debug.apk"
+          [ -f app/build/outputs/apk/release/app-arm64-v8a-release.apk ] && cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "latest-release/DataFlow-v${VER_NAME}-64bit-arm64-v8a.apk"
+          [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ] && cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "latest-release/DataFlow-v${VER_NAME}-32bit-armeabi-v7a.apk"
+          [ -f app/build/outputs/apk/release/app-x86_64-release.apk ] && cp app/build/outputs/apk/release/app-x86_64-release.apk "latest-release/DataFlow-v${VER_NAME}-x86_64.apk"
 
           (
             cd latest-release
-            sha256sum * > SHA256SUMS.txt
+            sha256sum *.apk > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -348,62 +331,74 @@ jobs:
               return h.hexdigest().upper()
 
           commits = subprocess.check_output(
-              ["git", "log", "-n", "12", "--pretty=format:%s"], text=True
+              ["git", "log", "-n", "10", "--pretty=format:%s"], text=True
           ).splitlines()
           clean_commits = [c.strip() for c in commits if c.strip() and not c.strip().lower().startswith("merge ")]
-          changelog = [f"• {c}" for c in clean_commits]
 
           gradle_txt = open("app/build.gradle.kts").read()
           m_ver = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_txt)
-          ver_name = m_ver.group(1) if m_ver else "2.3"
+          ver_name = m_ver.group(1) if m_ver else "2.4"
           signed_name = f"DataFlow-v{ver_name}.apk"
-          debug_name = f"DataFlow-v{ver_name}-debug.apk"
           signed_p = os.path.join("latest-release", signed_name)
-          debug_p = os.path.join("latest-release", debug_name)
-          ci_code = int(os.environ.get("CI_VERSION_CODE", "5"))
+          ci_code = int(os.environ.get("CI_VERSION_CODE", "6"))
           iso_date = datetime.datetime.utcnow().strftime("%Y-%m-%d")
 
           base_dl = "https://github.com/omsn1528/df_v3/releases/download/latest"
           abi_defs = [
-              ("arm64-v8a", f"DataFlow-v{ver_name}-64bit-arm64-v8a.apk", f"DataFlow-v{ver_name}-64bit-arm64-v8a-debug.apk"),
-              ("armeabi-v7a", f"DataFlow-v{ver_name}-32bit-armeabi-v7a.apk", f"DataFlow-v{ver_name}-32bit-armeabi-v7a-debug.apk"),
-              ("x86_64", f"DataFlow-v{ver_name}-x86_64.apk", f"DataFlow-v{ver_name}-x86_64-debug.apk"),
+              ("arm64-v8a", f"DataFlow-v{ver_name}-64bit-arm64-v8a.apk"),
+              ("armeabi-v7a", f"DataFlow-v{ver_name}-32bit-armeabi-v7a.apk"),
+              ("x86_64", f"DataFlow-v{ver_name}-x86_64.apk"),
           ]
           abi_variants = {}
-          for abi, s_name, d_name in abi_defs:
+          for abi, s_name in abi_defs:
               sp = os.path.join("latest-release", s_name)
-              dp = os.path.join("latest-release", d_name)
-              if os.path.isfile(sp) or os.path.isfile(dp):
+              if os.path.isfile(sp):
                   abi_variants[abi] = {
-                      "signedApkUrl": f"{base_dl}/{s_name}" if os.path.isfile(sp) else "",
-                      "signedApkSize": os.path.getsize(sp) if os.path.isfile(sp) else 0,
+                      "signedApkUrl": f"{base_dl}/{s_name}",
+                      "signedApkSize": os.path.getsize(sp),
                       "signedApkSha256": file_sha(sp),
-                      "debugApkUrl": f"{base_dl}/{d_name}" if os.path.isfile(dp) else "",
-                      "debugApkSize": os.path.getsize(dp) if os.path.isfile(dp) else 0,
-                      "debugApkSha256": file_sha(dp),
+                      "debugApkUrl": "",
+                      "debugApkSize": 0,
+                      "debugApkSha256": "",
                   }
+
+          highlights = [
+              "• Fixed 2–3s startup crashes, foreground service start races, and NetworkStats cursor cleanup",
+              "• Fixed Dual App & Work Profile data counting (MIUI, Samsung Dual Messenger, ColorOS)",
+              "• Redesigned App Usage screen with inline Filter & Sort sheet and 3 glassmorphic home widgets",
+              "• Cleaned up About section and streamlined signed APK-only releases",
+          ]
+          manifest_changelog = highlights + [f"• {c}" for c in clean_commits[:4]]
 
           manifest = {
               "versionCode": ci_code,
               "versionName": ver_name,
               "buildDate": os.environ.get("CI_BUILD_DATE", ""),
               "signedCertSha256": cert_sha(signed_p),
-              "debugCertSha256": cert_sha(debug_p),
+              "debugCertSha256": "",
               "signedApkUrl": f"{base_dl}/{signed_name}",
               "signedApkSize": os.path.getsize(signed_p) if os.path.isfile(signed_p) else 0,
               "signedApkSha256": file_sha(signed_p),
-              "debugApkUrl": f"{base_dl}/{debug_name}",
-              "debugApkSize": os.path.getsize(debug_p) if os.path.isfile(debug_p) else 0,
-              "debugApkSha256": file_sha(debug_p),
+              "debugApkUrl": "",
+              "debugApkSize": 0,
+              "debugApkSha256": "",
               "abiVariants": abi_variants,
-              "changelog": changelog[:8] or ["• Performance, stability & update improvements"],
+              "changelog": manifest_changelog[:8],
           }
           with open("latest-release/latest-update.json", "w") as f:
               json.dump(manifest, f, indent=2)
           print(json.dumps(manifest, indent=2))
 
           sums_txt = open("latest-release/SHA256SUMS.txt").read().strip()
-          notes_bullets = "\n".join(f"- {c}" for c in clean_commits[:8]) if clean_commits else "- Performance, stability & update improvements"
+          release_notes_bullets = [
+              "- **App Stability & Crash Fix:** Fixed 2–3s startup crashes caused by foreground service start timing, concurrent icon decoding, NetworkStats cursor leaks, and dialog window races.",
+              "- **Dual App & Work Profile Counting:** Added full UID and secondary-user network bucket capture so Dual/Clone apps (MIUI/HyperOS, Samsung Dual Messenger, ColorOS) and Work profiles are counted and labeled accurately.",
+              "- **UI/UX Redesign:** Updated App Usage screen (cleaner header, inline Filter & Sort sliders sheet, crisp pill controls) and all 3 frosted glassmorphic home screen widgets.",
+              "- **About & Release Cleanup:** Removed Developer Always ON labels and excluded debug APKs & AAB bundles from v2.4 releases.",
+          ]
+          if clean_commits:
+              release_notes_bullets.extend(f"- {c}" for c in clean_commits[:5])
+          notes_bullets = "\n".join(release_notes_bullets)
           arch_line = (
               "- **CPU / Architecture:** Separate 64-bit (`arm64-v8a`), 32-bit (`armeabi-v7a`), `x86_64`, and Universal APK published"
               if abi_variants
@@ -435,7 +430,7 @@ jobs:
           PY
 
       - name: Keep only the latest GitHub release & clean old assets
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -449,7 +444,7 @@ jobs:
           done
 
       - name: Publish Latest APK Release
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -458,7 +453,6 @@ jobs:
           make_latest: true
           files: |
             latest-release/*.apk
-            latest-release/*.aab
             latest-release/latest-update.json
             latest-release/SHA256SUMS.txt
 
@@ -471,5 +465,4 @@ jobs:
           make_latest: true
           files: |
             release-artifacts/*.apk
-            release-artifacts/*.aab
             release-artifacts/SHA256SUMS.txt

@@ -11,8 +11,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -61,6 +63,7 @@ data class WidgetThemePalette(
     val isDark: Boolean,
     val bgDrawableRes: Int,
     val pillDrawableRes: Int,
+    val circleBtnDrawableRes: Int,
     val textPrimary: Int,
     val textSecondary: Int,
     val textMuted: Int,
@@ -104,11 +107,20 @@ object WidgetPrefs {
         val p = "w_${widgetId}_"
         val kindStr = s.getString("${p}kind", defaultKind.key)
         val kind = WidgetKind.values().firstOrNull { it.key == kindStr } ?: defaultKind
+        val defTheme = when (kind) {
+            WidgetKind.COMPACT -> 4 // Frosted Glass Light
+            else -> 3 // Frosted Glass Dark
+        }
+        val defAccent = when (kind) {
+            WidgetKind.COMPACT -> 2 // Amber
+            WidgetKind.DAILY_STATS -> 3 // Coral Red
+            else -> 0 // Cyan/Blue
+        }
         return WidgetConfig(
             widgetId = widgetId,
             kind = kind,
-            theme = s.getInt("${p}theme", 1).coerceIn(0, 4),
-            accent = s.getInt("${p}accent", 0).coerceIn(0, 4),
+            theme = s.getInt("${p}theme", defTheme).coerceIn(0, 4),
+            accent = s.getInt("${p}accent", defAccent).coerceIn(0, 4),
             density = s.getInt("${p}density", 0).coerceIn(0, 2),
             hideNumbers = s.getBoolean("${p}hide", false),
             simFilter = s.getInt("${p}sim", -1).coerceIn(-1, 2),
@@ -147,6 +159,7 @@ object WidgetThemeResolver {
             2, 4 -> false
             else -> sysDark
         }
+        val isGlass = cfg.theme == 3 || cfg.theme == 4
         val bgRes = when (cfg.theme) {
             3 -> R.drawable.widget_bg_trans_dark
             4 -> R.drawable.widget_bg_trans_light
@@ -154,26 +167,39 @@ object WidgetThemeResolver {
             1 -> R.drawable.widget_bg_dark
             else -> if (sysDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
         }
-        val pillRes = if (useDark) R.drawable.widget_pill_dark else R.drawable.widget_pill_light
+        val pillRes = when {
+            cfg.theme == 3 -> R.drawable.widget_pill_glass_dark
+            cfg.theme == 4 -> R.drawable.widget_pill_glass_light
+            useDark -> R.drawable.widget_pill_dark
+            else -> R.drawable.widget_pill_light
+        }
+        val circleBtnRes = if (useDark) R.drawable.widget_circle_btn_dark else R.drawable.widget_circle_btn_light
         val accent = when (cfg.accent) {
             1 -> if (useDark) 0xFF2FD6A0.toInt() else 0xFF0E8F63.toInt()
-            2 -> if (useDark) 0xFFFFB84D.toInt() else 0xFFC47A00.toInt()
-            3 -> if (useDark) 0xFFFF453A.toInt() else 0xFFD71921.toInt()
+            2 -> if (useDark) 0xFFFFB84D.toInt() else 0xFFD97706.toInt()
+            3 -> if (useDark) 0xFFF25C54.toInt() else 0xFFD71921.toInt()
             4 -> dynamicAccent(c, useDark)
-            else -> if (useDark) 0xFF3DB2FF.toInt() else 0xFF0A84E6.toInt()
+            else -> if (useDark) 0xFF38BDF8.toInt() else 0xFF0A84E6.toInt()
+        }
+        val trackCol = when {
+            cfg.theme == 3 -> 0x38FFFFFF
+            cfg.theme == 4 -> 0x220F172A
+            useDark -> 0xFF242B38.toInt()
+            else -> 0xFFE2E8F0.toInt()
         }
         return WidgetThemePalette(
             isDark = useDark,
             bgDrawableRes = bgRes,
             pillDrawableRes = pillRes,
-            textPrimary = if (useDark) 0xFFF3F5F8.toInt() else 0xFF0F172A.toInt(),
-            textSecondary = if (useDark) 0xFF9AA3B2.toInt() else 0xFF475569.toInt(),
-            textMuted = if (useDark) 0xFF7D8798.toInt() else 0xFF64748B.toInt(),
-            trackColor = if (useDark) 0xFF242B38.toInt() else 0xFFE2E8F0.toInt(),
+            circleBtnDrawableRes = circleBtnRes,
+            textPrimary = if (useDark) 0xFFFFFFFF.toInt() else 0xFF0F172A.toInt(),
+            textSecondary = if (useDark) (if (isGlass) 0xFFD0D8E8.toInt() else 0xFF9AA3B2.toInt()) else 0xFF475569.toInt(),
+            textMuted = if (useDark) (if (isGlass) 0xFFB8C2D4.toInt() else 0xFF7D8798.toInt()) else 0xFF64748B.toInt(),
+            trackColor = trackCol,
             accentColor = accent,
-            goodColor = if (useDark) 0xFF2FD6A0.toInt() else 0xFF0E8F63.toInt(),
-            warnColor = if (useDark) 0xFFFFB84D.toInt() else 0xFFA86400.toInt(),
-            badColor = if (useDark) 0xFFFF5A5F.toInt() else 0xFFD02F2F.toInt()
+            goodColor = if (useDark) 0xFF34D399.toInt() else 0xFF0E8F63.toInt(),
+            warnColor = if (useDark) 0xFFFBBF24.toInt() else 0xFFA86400.toInt(),
+            badColor = if (useDark) 0xFFF25C54.toInt() else 0xFFD02F2F.toInt()
         )
     }
 
@@ -315,8 +341,8 @@ object WidgetBitmapRenderer {
 
     fun horizontalBar(c: Context, frac: Float, pal: WidgetThemePalette, barColor: Int): Bitmap {
         val d = c.resources.displayMetrics.density.coerceIn(1f, 2.5f)
-        val w = (260 * d).toInt()
-        val h = (8 * d).toInt().coerceAtLeast(8)
+        val w = (260 * d).toInt().coerceAtLeast(32)
+        val h = (7 * d).toInt().coerceAtLeast(6)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -325,16 +351,17 @@ object WidgetBitmapRenderer {
         cv.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, p)
         val clamped = frac.coerceIn(0f, 1f)
         if (clamped > 0f) {
-            p.color = barColor
             val fillW = maxOf(h.toFloat(), w * clamped)
+            p.shader = LinearGradient(0f, 0f, fillW, 0f, barColor, barColor, Shader.TileMode.CLAMP)
             cv.drawRoundRect(RectF(0f, 0f, fillW, h.toFloat()), r, r, p)
+            p.shader = null
         }
         return bmp
     }
 
     fun circularRing(c: Context, frac: Float, pct: Int, pal: WidgetThemePalette, ringColor: Int): Bitmap {
         val d = c.resources.displayMetrics.density.coerceIn(1f, 2.5f)
-        val size = (58 * d).toInt()
+        val size = (62 * d).toInt().coerceAtLeast(32)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val sw = 5.5f * d
@@ -355,7 +382,7 @@ object WidgetBitmapRenderer {
             color = pal.textPrimary
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
-            textSize = 12.5f * d
+            textSize = 13f * d
         }
         val yOff = (tp.descent() + tp.ascent()) / 2f
         cv.drawText("${pct.coerceAtMost(999)}%", size / 2f, size / 2f - yOff, tp)
@@ -364,25 +391,25 @@ object WidgetBitmapRenderer {
 
     fun sevenDayChart(c: Context, bars: List<DayBar>, targetBytes: Long, pal: WidgetThemePalette): Bitmap {
         val d = c.resources.displayMetrics.density.coerceIn(1f, 2.2f)
-        val w = (300 * d).toInt()
-        val h = (76 * d).toInt()
+        val w = (300 * d).toInt().coerceAtLeast(64)
+        val h = (88 * d).toInt().coerceAtLeast(48)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
 
         val n = bars.size.coerceAtLeast(1)
         val topPad = 6f * d
-        val lblH = 15f * d
+        val lblH = 18f * d
         val chartH = h - topPad - lblH
         val maxData = bars.maxOfOrNull { it.bytes } ?: 0L
         val maxVal = maxOf(maxData.toDouble(), targetBytes.toDouble(), 1.0) * 1.12
 
         val slot = w.toFloat() / n
-        val barW = minOf(slot * 0.46f, 20f * d)
-        val rad = 4f * d
+        val barW = minOf(slot * 0.44f, 18f * d)
+        val rad = 5f * d
         val bp = Paint(Paint.ANTI_ALIAS_FLAG)
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            textSize = 9.5f * d
+            textSize = 10.5f * d
         }
 
         // Dashed daily target guideline
@@ -390,9 +417,9 @@ object WidgetBitmapRenderer {
             val ty = topPad + chartH - (targetBytes / maxVal * chartH).toFloat()
             val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.textMuted
-                alpha = 130
+                alpha = 140
                 style = Paint.Style.STROKE
-                strokeWidth = 1.1f * d
+                strokeWidth = 1.2f * d
                 pathEffect = DashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
             }
             cv.drawLine(4f * d, ty, w - 4f * d, ty, lp)
@@ -400,17 +427,14 @@ object WidgetBitmapRenderer {
 
         for (i in bars.indices) {
             val b = bars[i]
-            val bh = if (b.bytes > 0L) maxOf((b.bytes / maxVal * chartH).toFloat(), 4f * d) else 3f * d
+            val bh = if (b.bytes > 0L) maxOf((b.bytes / maxVal * chartH).toFloat(), 5f * d) else 4f * d
             val left = i * slot + (slot - barW) / 2f
             val top = topPad + chartH - bh
-            val over = targetBytes > 0L && b.bytes > targetBytes
             val isToday = i == bars.lastIndex
-            bp.color = when {
-                b.bytes <= 0L -> pal.trackColor
-                over -> pal.badColor
-                else -> pal.accentColor
-            }
-            bp.alpha = if (b.bytes > 0L && !isToday) 185 else 255
+            val barCol = if (b.bytes <= 0L) pal.trackColor else pal.accentColor
+            bp.shader = null
+            bp.color = barCol
+            bp.alpha = if (b.bytes > 0L) 245 else 180
             cv.drawRoundRect(RectF(left, top, left + barW, topPad + chartH), rad, rad, bp)
 
             tp.color = if (isToday) pal.textPrimary else pal.textMuted
@@ -493,7 +517,7 @@ object WidgetRenderer {
 
         rv.setInt(R.id.dash_root, "setBackgroundResource", pal.bgDrawableRes)
         rv.setInt(R.id.dash_badge, "setBackgroundResource", pal.pillDrawableRes)
-        rv.setInt(R.id.dash_refresh, "setBackgroundResource", pal.pillDrawableRes)
+        rv.setInt(R.id.dash_refresh, "setBackgroundResource", pal.circleBtnDrawableRes)
         rv.setInt(R.id.dash_tile_dl, "setBackgroundResource", pal.pillDrawableRes)
         rv.setInt(R.id.dash_tile_ul, "setBackgroundResource", pal.pillDrawableRes)
         rv.setInt(R.id.dash_tile_reset, "setBackgroundResource", pal.pillDrawableRes)
@@ -501,7 +525,7 @@ object WidgetRenderer {
         rv.setTextColor(R.id.dash_brand, pal.textSecondary)
         rv.setTextColor(R.id.dash_badge, pal.accentColor)
         rv.setTextColor(R.id.dash_updated, pal.textMuted)
-        rv.setTextColor(R.id.dash_refresh, pal.accentColor)
+        rv.setTextColor(R.id.dash_refresh, pal.textSecondary)
         rv.setTextColor(R.id.dash_used, pal.textPrimary)
         rv.setTextColor(R.id.dash_limit, pal.textSecondary)
         rv.setTextColor(R.id.dash_dl_lbl, pal.textMuted)
@@ -601,7 +625,7 @@ object WidgetRenderer {
         val hide = cfg.hideNumbers
 
         rv.setInt(R.id.stats_root, "setBackgroundResource", pal.bgDrawableRes)
-        rv.setInt(R.id.stats_refresh, "setBackgroundResource", pal.pillDrawableRes)
+        rv.setInt(R.id.stats_refresh, "setBackgroundResource", pal.circleBtnDrawableRes)
         rv.setInt(R.id.stats_tile_yday, "setBackgroundResource", pal.pillDrawableRes)
         rv.setInt(R.id.stats_tile_avg, "setBackgroundResource", pal.pillDrawableRes)
         rv.setInt(R.id.stats_tile_target, "setBackgroundResource", pal.pillDrawableRes)
@@ -609,7 +633,7 @@ object WidgetRenderer {
         rv.setTextColor(R.id.stats_brand, pal.textSecondary)
         rv.setTextColor(R.id.stats_today, pal.textPrimary)
         rv.setTextColor(R.id.stats_today_lbl, pal.textSecondary)
-        rv.setTextColor(R.id.stats_refresh, pal.accentColor)
+        rv.setTextColor(R.id.stats_refresh, pal.textSecondary)
         rv.setTextColor(R.id.stats_yday_lbl, pal.textMuted)
         rv.setTextColor(R.id.stats_yday_val, pal.textPrimary)
         rv.setTextColor(R.id.stats_avg_lbl, pal.textMuted)
@@ -629,8 +653,8 @@ object WidgetRenderer {
             WidgetBitmapRenderer.sevenDayChart(c, snap.sevenDayBars, snap.dailyTargetBytes, pal)
         )
 
-        val compactMode = isCompactHeight(cfg, options, 125)
-        rv.setViewVisibility(R.id.stats_footer_row, if (compactMode) View.GONE else View.VISIBLE)
+        val showFooter = cfg.density == 2
+        rv.setViewVisibility(R.id.stats_footer_row, if (showFooter) View.VISIBLE else View.GONE)
 
         rv.setOnClickPendingIntent(R.id.stats_root, openAppIntent(c, cfg.widgetId, 2))
         rv.setOnClickPendingIntent(R.id.stats_refresh, refreshBroadcastIntent(c, cfg))

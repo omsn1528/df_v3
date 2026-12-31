@@ -12,8 +12,9 @@ class AlarmReceiver : BroadcastReceiver() {
         Thread {
             try {
                 Eng.tick(context)
+            } catch (_: Throwable) {
             } finally {
-                pending.finish()
+                try { pending.finish() } catch (_: Throwable) {}
             }
         }.start()
     }
@@ -28,8 +29,9 @@ class BootReceiver : BroadcastReceiver() {
                 Eng.tick(context)
                 LiveMonitorService.sync(context)
                 SmartMonitorController.sync(context)
+            } catch (_: Throwable) {
             } finally {
-                pending.finish()
+                try { pending.finish() } catch (_: Throwable) {}
             }
         }.start()
     }
@@ -57,8 +59,9 @@ class SmartDetectReceiver : BroadcastReceiver() {
                     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.cancel(notifId)
                 }
+            } catch (_: Throwable) {
             } finally {
-                pending.finish()
+                try { pending.finish() } catch (_: Throwable) {}
             }
         }.start()
     }

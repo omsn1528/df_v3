@@ -81,8 +81,12 @@ class LiveMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startAsForegroundNow()
-        if (!P.isOngoingActive(this) || !Eng.canNotify(this)) {
+        val startedFg = startAsForegroundNow()
+        if (!startedFg || !P.isOngoingActive(this) || !Eng.canNotify(this)) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Throwable) {
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -90,17 +94,31 @@ class LiveMonitorService : Service() {
         return START_STICKY
     }
 
-    private fun startAsForegroundNow() {
-        val now = System.currentTimeMillis()
-        val initialUsage = baselineUsage ?: Usage(
-            Cycle.containing(this, now), 0L, 0L, 0, 0, 0L, emptyList(), true, now
-        )
-        val notif = Eng.buildOngoingNotification(this, initialUsage)
-        lastNotifSig = Eng.ongoingDisplaySignature(this, initialUsage)
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(Eng.ONGOING_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(Eng.ONGOING_ID, notif)
+    private fun startAsForegroundNow(): Boolean {
+        return try {
+            val notif = try {
+                val now = System.currentTimeMillis()
+                val initialUsage = baselineUsage ?: Usage(
+                    Cycle.containing(this, now), 0L, 0L, 0, 0, 0L, emptyList(), true, now
+                )
+                lastNotifSig = Eng.ongoingDisplaySignature(this, initialUsage)
+                Eng.buildOngoingNotification(this, initialUsage)
+            } catch (_: Throwable) {
+                Eng.ensureChannel(this)
+                androidx.core.app.NotificationCompat.Builder(this, "ongoing")
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("DataFlow")
+                    .setOngoing(true)
+                    .build()
+            }
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(Eng.ONGOING_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(Eng.ONGOING_ID, notif)
+            }
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -205,7 +223,7 @@ class LiveMonitorService : Service() {
             if (isScreenInteractive()) {
                 scheduleTick(delayMs = FAST_POLL_INTERVAL_MS, forceBaseline = false)
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             if (isScreenInteractive()) {
                 scheduleTick(delayMs = FAST_POLL_INTERVAL_MS, forceBaseline = false)
             }
@@ -245,26 +263,30 @@ class LiveMonitorService : Service() {
 
         fun sync(c: Context) {
             val appCtx = c.applicationContext
-            val want = P.isOngoingActive(appCtx) && Eng.canNotify(appCtx)
+            val want = try {
+                P.isOngoingActive(appCtx) && Eng.canNotify(appCtx)
+            } catch (_: Throwable) {
+                false
+            }
             val intent = Intent(appCtx, LiveMonitorService::class.java)
             if (want) {
                 try {
                     ContextCompat.startForegroundService(appCtx, intent)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     try {
                         Eng.updateOngoingNotification(appCtx)
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                     }
                 }
             } else {
                 try {
                     appCtx.stopService(intent)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
                 try {
                     val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.cancel(Eng.ONGOING_ID)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }

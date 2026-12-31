@@ -136,28 +136,86 @@ object Eng {
                 null
             }
             val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-            val st = m.querySummary(netType, subId, s, e)
             val map = HashMap<Int, LongArray>()
-            val b = NetworkStats.Bucket()
-            while (st.hasNextBucket()) {
-                st.getNextBucket(b)
-                val a = map.getOrPut(b.uid) { LongArray(4) }
-                a[0] += b.rxBytes
-                a[1] += b.txBytes
-                val t = b.rxBytes + b.txBytes
-                if (b.state == NetworkStats.Bucket.STATE_FOREGROUND) a[2] += t
-                else if (b.state == NetworkStats.Bucket.STATE_DEFAULT) a[3] += t
+            var st: NetworkStats? = null
+            try {
+                st = m.querySummary(netType, subId, s, e)
+                val b = NetworkStats.Bucket()
+                while (st.hasNextBucket()) {
+                    st.getNextBucket(b)
+                    if (b.uid == NetworkStats.Bucket.UID_ALL) continue
+                    val a = map.getOrPut(b.uid) { LongArray(4) }
+                    a[0] += b.rxBytes
+                    a[1] += b.txBytes
+                    val t = b.rxBytes + b.txBytes
+                    if (b.state == NetworkStats.Bucket.STATE_FOREGROUND) a[2] += t
+                    else if (b.state == NetworkStats.Bucket.STATE_DEFAULT) a[3] += t
+                }
+            } finally {
+                try { st?.close() } catch (_: Throwable) {}
             }
-            st.close()
+
+            // Capture Dual/Clone/Work profile UIDs (uid >= 100_000) if omitted or zeroed by OEM querySummary
+            if (Build.VERSION.SDK_INT >= 29) {
+                var det: NetworkStats? = null
+                try {
+                    det = m.queryDetails(netType, subId, s, e)
+                    val secMap = HashMap<Int, DoubleArray>()
+                    val b = NetworkStats.Bucket()
+                    while (det.hasNextBucket()) {
+                        det.getNextBucket(b)
+                        if (b.uid < 100_000) continue
+                        val brx = b.rxBytes.toDouble()
+                        val btx = b.txBytes.toDouble()
+                        if (brx <= 0.0 && btx <= 0.0) continue
+                        val bs = b.startTimeStamp
+                        val be = b.endTimeStamp
+                        val factor = if (be > bs && (bs < s || be > e)) {
+                            val ov = minOf(be, e) - maxOf(bs, s)
+                            if (ov <= 0L) 0.0 else ov.toDouble() / (be - bs).toDouble()
+                        } else {
+                            1.0
+                        }
+                        if (factor <= 0.0) continue
+                        val sr = brx * factor
+                        val stx = btx * factor
+                        val stot = sr + stx
+                        val arr = secMap.getOrPut(b.uid) { DoubleArray(4) }
+                        arr[0] += sr
+                        arr[1] += stx
+                        if (b.state == NetworkStats.Bucket.STATE_FOREGROUND) arr[2] += stot
+                        else if (b.state == NetworkStats.Bucket.STATE_DEFAULT) arr[3] += stot
+                    }
+                    for ((uid, dArr) in secMap) {
+                        val existing = map[uid]
+                        val existingTotal = if (existing == null) 0L else existing[0] + existing[1]
+                        val detRx = dArr[0].toLong().coerceAtLeast(0L)
+                        val detTx = dArr[1].toLong().coerceAtLeast(0L)
+                        val detTotal = detRx + detTx
+                        if (existing == null || detTotal > existingTotal) {
+                            map[uid] = longArrayOf(
+                                detRx,
+                                detTx,
+                                dArr[2].toLong().coerceAtLeast(0L),
+                                dArr[3].toLong().coerceAtLeast(0L)
+                            )
+                        }
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    try { det?.close() } catch (_: Throwable) {}
+                }
+            }
+
             var rx = 0L
             var tx = 0L
-            val apps = ArrayList<AppUse>()
+            val apps = ArrayList<AppUse>(map.size)
             for ((uid, a) in map) {
                 rx += a[0]; tx += a[1]
                 apps.add(AppUse(uid, a[0], a[1], a[2], a[3]))
             }
             NetRes(rx, tx, apps)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -182,10 +240,11 @@ object Eng {
         val qEnd = minOf(w.e, now)
         if (qEnd > w.s && netMode(c)) {
             var queried = false
+            var st: NetworkStats? = null
             try {
                 val subId = if (netType == ConnectivityManager.TYPE_MOBILE) resolvedSubscriberId(c).first else null
                 val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-                val st = m.queryDetails(netType, subId, w.s, qEnd)
+                st = m.queryDetails(netType, subId, w.s, qEnd)
                 queried = true
                 val b = NetworkStats.Bucket()
                 while (st.hasNextBucket()) {
@@ -211,8 +270,7 @@ object Eng {
                         }
                     }
                 }
-                st.close()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 if (!queried) {
                     for (i in slots.indices) {
                         if (slots[i].s < now) {
@@ -221,6 +279,8 @@ object Eng {
                         }
                     }
                 }
+            } finally {
+                try { st?.close() } catch (_: Throwable) {}
             }
         }
         return totals.toList()
@@ -246,10 +306,11 @@ object Eng {
         val totals = DoubleArray(slots.size)
         val qEnd = minOf(w.e, now)
         if (qEnd > w.s && netMode(c)) {
+            var st: NetworkStats? = null
             try {
                 val subId = if (netType == ConnectivityManager.TYPE_MOBILE) resolvedSubscriberId(c).first else null
                 val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-                val st = m.queryDetailsForUid(netType, subId, w.s, qEnd, uid)
+                st = m.queryDetailsForUid(netType, subId, w.s, qEnd, uid)
                 val b = NetworkStats.Bucket()
                 while (st.hasNextBucket()) {
                     st.getNextBucket(b)
@@ -274,8 +335,9 @@ object Eng {
                         }
                     }
                 }
-                st.close()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+            } finally {
+                try { st?.close() } catch (_: Throwable) {}
             }
         }
         return slots.indices.map { i -> HourUse(slots[i].s, slots[i].e, totals[i].toLong().coerceAtLeast(0L)) }
@@ -300,10 +362,11 @@ object Eng {
         val totals = DoubleArray(slots.size)
         val qEnd = minOf(w.e, now)
         if (qEnd > w.s && netMode(c)) {
+            var st: NetworkStats? = null
             try {
                 val subId = if (netType == ConnectivityManager.TYPE_MOBILE) resolvedSubscriberId(c).first else null
                 val m = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-                val st = m.queryDetailsForUid(netType, subId, w.s, qEnd, uid)
+                st = m.queryDetailsForUid(netType, subId, w.s, qEnd, uid)
                 val b = NetworkStats.Bucket()
                 while (st.hasNextBucket()) {
                     st.getNextBucket(b)
@@ -326,8 +389,9 @@ object Eng {
                         }
                     }
                 }
-                st.close()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+            } finally {
+                try { st?.close() } catch (_: Throwable) {}
             }
         }
         return slots.indices.map { i -> HourUse(slots[i].s, slots[i].e, totals[i].toLong().coerceAtLeast(0L)) }
@@ -554,7 +618,7 @@ object Eng {
             }
             SmartMonitorController.sync(c)
             DataFlowWidgetHub.refreshAllWidgets(c, u)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Never crash a background receiver.
         }
         schedule(c)
@@ -562,39 +626,46 @@ object Eng {
 
     fun canExact(c: Context): Boolean {
         if (Build.VERSION.SDK_INT < 31) return true
-        val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        return am.canScheduleExactAlarms()
+        return try {
+            val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.canScheduleExactAlarms()
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun schedule(c: Context) {
-        val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val sp = P.sp(c)
-        val now = System.currentTimeMillis()
-        val w = Cycle.containing(c, now)
-        val alertsOn = (P.notif(c) && P.thresholds(c).any { it.on }) ||
-            P.isOngoingActive(c, now) ||
-            P.autoOngoingOn(c) ||
-            P.smartDetectOn(c)
-        var at = (w?.e ?: Cycle.nextStart(c, now)) + 1000L
-        var boundary = true
-        if (w != null && alertsOn) {
-            val pct = if (sp.getLong("c_w", 0L) == w.s) sp.getInt("c_pct", -1) else -1
-            val nextThr = P.thresholds(c).filter { it.on && it.pct > pct }.minByOrNull { it.pct }?.pct
-            val autoTarget = if (P.autoOngoingOn(c) && !P.isOngoingActive(c, now) && P.autoOngoingPct(c) > pct) P.autoOngoingPct(c) else null
-            val next = listOfNotNull(nextThr, autoTarget).minOrNull()
-            val near = next != null && pct >= 0 && next - pct <= 10
-            val minutes = if (P.mode(c) == 1) (if (near) 20L else 45L) else (if (near || P.smartDetectOn(c)) 5L else 15L)
-            val step = minutes * 60_000L
-            if (now + step < at) { at = now + step; boundary = false }
-        }
-        val pi = PendingIntent.getBroadcast(
-            c, 0, Intent(c, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
         try {
-            if (boundary && canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (_: SecurityException) {
-            am.set(AlarmManager.RTC, at, pi)
+            val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val sp = P.sp(c)
+            val now = System.currentTimeMillis()
+            val w = Cycle.containing(c, now)
+            val alertsOn = (P.notif(c) && P.thresholds(c).any { it.on }) ||
+                P.isOngoingActive(c, now) ||
+                P.autoOngoingOn(c) ||
+                P.smartDetectOn(c)
+            var at = (w?.e ?: Cycle.nextStart(c, now)) + 1000L
+            var boundary = true
+            if (w != null && alertsOn) {
+                val pct = if (sp.getLong("c_w", 0L) == w.s) sp.getInt("c_pct", -1) else -1
+                val nextThr = P.thresholds(c).filter { it.on && it.pct > pct }.minByOrNull { it.pct }?.pct
+                val autoTarget = if (P.autoOngoingOn(c) && !P.isOngoingActive(c, now) && P.autoOngoingPct(c) > pct) P.autoOngoingPct(c) else null
+                val next = listOfNotNull(nextThr, autoTarget).minOrNull()
+                val near = next != null && pct >= 0 && next - pct <= 10
+                val minutes = if (P.mode(c) == 1) (if (near) 20L else 45L) else (if (near || P.smartDetectOn(c)) 5L else 15L)
+                val step = minutes * 60_000L
+                if (now + step < at) { at = now + step; boundary = false }
+            }
+            val pi = PendingIntent.getBroadcast(
+                c, 0, Intent(c, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            try {
+                if (boundary && canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } catch (_: Throwable) {
+                try { am.set(AlarmManager.RTC, at, pi) } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -656,24 +727,24 @@ object Eng {
             c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val rv = RemoteViews(c.packageName, R.layout.notif_live_usage)
+        val titleFallback: String
+        val textFallback: String
+        val pctVal: Int
         val accentCol: Int
         if (w == null) {
-            rv.setTextViewText(R.id.live_used_tv, "Outside active hours")
-            rv.setTextViewText(R.id.live_pct_tv, "Paused")
-            rv.setProgressBar(R.id.live_prog, 1000, 0, false)
+            titleFallback = "DataFlow · Paused"
+            textFallback = "Outside active hours"
+            pctVal = 0
             accentCol = 0xFF64748B.toInt()
         } else {
             val lim = P.effectiveLimitBytes(c, w.s).coerceAtLeast(1L)
-            val pct = DataMath.percentUsed(cur.total, lim)
-            P.evaluateAutoOngoing(c, w, pct)
-            val barProg = ((cur.total.toDouble() / lim.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-            rv.setTextViewText(R.id.live_used_tv, "${fmt(c, cur.total)} / ${fmt(c, lim)} used")
-            rv.setTextViewText(R.id.live_pct_tv, "$pct%")
-            rv.setProgressBar(R.id.live_prog, 1000, barProg, false)
+            pctVal = DataMath.percentUsed(cur.total, lim)
+            P.evaluateAutoOngoing(c, w, pctVal)
+            titleFallback = "DataFlow · $pctVal%"
+            textFallback = "${fmt(c, cur.total)} / ${fmt(c, lim)} used"
             accentCol = when {
-                pct >= 90 -> 0xFFDC2626.toInt()
-                pct >= 65 -> 0xFFEAB308.toInt()
+                pctVal >= 90 -> 0xFFDC2626.toInt()
+                pctVal >= 65 -> 0xFFEAB308.toInt()
                 else -> 0xFF16A34A.toInt()
             }
         }
@@ -681,13 +752,34 @@ object Eng {
         val b = NotificationCompat.Builder(c, "ongoing")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(accentCol)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(rv)
+            .setContentTitle(titleFallback)
+            .setContentText(textFallback)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
+
+        try {
+            val rv = RemoteViews(c.packageName, R.layout.notif_live_usage)
+            if (w == null) {
+                rv.setTextViewText(R.id.live_used_tv, "Outside active hours")
+                rv.setTextViewText(R.id.live_pct_tv, "Paused")
+                rv.setProgressBar(R.id.live_prog, 1000, 0, false)
+            } else {
+                val lim = P.effectiveLimitBytes(c, w.s).coerceAtLeast(1L)
+                val barProg = ((cur.total.toDouble() / lim.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+                rv.setTextViewText(R.id.live_used_tv, "${fmt(c, cur.total)} / ${fmt(c, lim)} used")
+                rv.setTextViewText(R.id.live_pct_tv, "$pctVal%")
+                rv.setProgressBar(R.id.live_prog, 1000, barProg, false)
+            }
+            b.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(rv)
+        } catch (_: Throwable) {
+            // Fall back to standard system notification if OEM rejects custom RemoteViews
+            b.setProgress(100, pctVal.coerceIn(0, 100), false)
+        }
+
         if (Build.VERSION.SDK_INT >= 31) {
             b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         }
@@ -695,18 +787,21 @@ object Eng {
     }
 
     fun updateOngoingNotification(c: Context, u: Usage? = null) {
-        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val cur = u ?: live(c)
-        if (cur.win != null && cur.ok) {
-            val lim = P.effectiveLimitBytes(c, cur.win.s)
-            val pct = DataMath.percentUsed(cur.total, lim)
-            P.evaluateAutoOngoing(c, cur.win, pct)
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val cur = u ?: live(c)
+            if (cur.win != null && cur.ok) {
+                val lim = P.effectiveLimitBytes(c, cur.win.s)
+                val pct = DataMath.percentUsed(cur.total, lim)
+                P.evaluateAutoOngoing(c, cur.win, pct)
+            }
+            if (!P.isOngoingActive(c, cur.at) || !canNotify(c)) {
+                nm.cancel(ONGOING_ID)
+                return
+            }
+            nm.notify(ONGOING_ID, buildOngoingNotification(c, cur))
+        } catch (_: Throwable) {
         }
-        if (!P.isOngoingActive(c, cur.at) || !canNotify(c)) {
-            nm.cancel(ONGOING_ID)
-            return
-        }
-        nm.notify(ONGOING_ID, buildOngoingNotification(c, cur))
     }
 
     fun sendHighUsageAlert(

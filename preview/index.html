@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DataFlow 2.3 — Android Studio Project &amp; Interactive Preview</title>
-  <meta name="description" content="DataFlow 2.3 Android mobile data monitor — download the Android Studio project ZIP, APK, or explore the interactive app preview." />
+  <title>DataFlow 2.4 — Android Studio Project &amp; Interactive Preview</title>
+  <meta name="description" content="DataFlow 2.4 Android mobile data monitor — download DataFlow-v2.4.apk, Android Studio project ZIP, or explore the interactive app &amp; widget preview." />
   <style>
     :root {
       --shell-bg: #eef2f7;
@@ -503,11 +503,104 @@
       color: var(--df-accent);
     }
 
-    /* App rows */
+    /* App rows (v2.4 redesign) */
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #e9eef5;
+      border-radius: 14px;
+      padding: 4px 8px 4px 12px;
+      margin-bottom: 10px;
+      border: 1px solid transparent;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .phone-screen.dark .search-wrap {
+      background: #141e33;
+      border-color: #24324d;
+    }
+    .search-wrap:focus-within {
+      border-color: var(--df-accent);
+    }
+    .search-wrap input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--df-text);
+      font-size: 13px;
+      font-family: inherit;
+      padding: 7px 2px;
+      outline: none;
+    }
+    .search-wrap input::placeholder {
+      color: var(--df-sub);
+    }
+    .search-icon-btn {
+      border: none;
+      background: transparent;
+      color: var(--df-sub);
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .search-icon-btn:hover {
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--df-text);
+    }
+    .phone-screen.dark .search-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .filter-dot-ind {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--df-accent);
+    }
+
+    .period-strip {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      margin-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .period-strip::-webkit-scrollbar { display: none; }
+    .period-pill {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 11.5px;
+      font-weight: 650;
+      white-space: nowrap;
+      cursor: pointer;
+      background: #e9eef5;
+      color: var(--df-text);
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .phone-screen.dark .period-pill {
+      background: #1b2b47;
+      color: #cbd5e1;
+    }
+    .period-pill.active {
+      background: var(--df-accent);
+      color: #fff;
+      font-weight: 700;
+    }
+
     .app-row {
       background: var(--df-card);
       border: 1px solid var(--df-line);
-      border-radius: 14px;
+      border-radius: 16px;
       padding: 12px 13px;
       margin-bottom: 9px;
       cursor: pointer;
@@ -522,8 +615,43 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .app-ident {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .app-icon-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      position: relative;
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+    }
+
+    .dual-clone-badge {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #f59e0b;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      border: 1.5px solid var(--df-card);
     }
 
     .app-name {
@@ -556,18 +684,36 @@
       color: var(--df-warn);
     }
 
+    .badge-mini.dual {
+      background: rgba(245, 158, 11, 0.16);
+      color: #b45309;
+    }
+    .phone-screen.dark .badge-mini.dual {
+      color: #fbbf24;
+    }
+
     .app-total {
       font-size: 13.5px;
       font-weight: 750;
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-share {
+      font-weight: 500;
+      color: var(--df-sub);
+      margin-left: 2px;
     }
 
     .prog-track {
-      height: 6px;
+      height: 5px;
       border-radius: 99px;
-      background: var(--df-line);
+      background: #e6ebf2;
       overflow: hidden;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
+    }
+    .phone-screen.dark .prog-track {
+      background: #24324d;
     }
 
     .prog-fill {
@@ -581,6 +727,7 @@
       justify-content: space-between;
       font-size: 11px;
       color: var(--df-sub);
+      font-variant-numeric: tabular-nums;
     }
 
     /* Interactive Bar Chart */
@@ -910,7 +1057,208 @@
       border-color: var(--df-accent);
       color: var(--df-accent);
     }
-    /* Home-screen Widget Preview Showcase */
+    /* Phone Mode Switcher & Virtual Android Home Screen (Glassmorphic Widgets v2.4) */
+    .device-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .device-mode-bar {
+      display: inline-flex;
+      background: var(--shell-panel);
+      border: 1px solid var(--shell-border);
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+      box-shadow: var(--shadow-sm);
+    }
+    .device-mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--shell-sub);
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .device-mode-btn.active {
+      background: var(--shell-accent);
+      color: #fff;
+    }
+
+    .launcher-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px 14px 10px;
+      position: relative;
+      overflow-y: auto;
+      scrollbar-width: none;
+      background:
+        radial-gradient(circle at 72% 45%, rgba(217, 138, 72, 0.28) 0%, transparent 48%),
+        radial-gradient(circle at 18% 20%, rgba(56, 130, 214, 0.34) 0%, transparent 52%),
+        linear-gradient(175deg, #101b33 0%, #1a2843 38%, #2a2433 72%, #111521 100%);
+      color: #f8fafc;
+    }
+    .launcher-screen::-webkit-scrollbar { display: none; }
+    .launcher-skyline {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.48;
+      background-image:
+        linear-gradient(to top, rgba(10, 14, 24, 0.92) 0%, transparent 55%),
+        repeating-linear-gradient(90deg, rgba(255, 198, 130, 0.08) 0px, rgba(255, 198, 130, 0.08) 2px, transparent 2px, transparent 14px);
+    }
+    .launcher-widgets {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      padding-top: 6px;
+    }
+    .w-glass-dark {
+      border-radius: 22px;
+      padding: 14px 15px;
+      background: linear-gradient(145deg, rgba(32, 41, 58, 0.72), rgba(20, 26, 38, 0.78));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .w-glass-light {
+      border-radius: 20px;
+      padding: 12px 13px;
+      background: linear-gradient(145deg, rgba(250, 251, 253, 0.88), rgba(229, 234, 242, 0.82));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+    }
+    .w-badge-blue {
+      background: rgba(29, 134, 230, 0.22);
+      border: 1px solid rgba(61, 178, 255, 0.42);
+      color: #5bc0ff;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    .w-badge-amber {
+      background: rgba(245, 158, 11, 0.20);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #b45309;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .w-circle-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.2s ease, background 0.15s ease;
+    }
+    .w-circle-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+    .w-circle-btn.light {
+      width: 24px;
+      height: 24px;
+      border-color: rgba(15, 23, 42, 0.10);
+      background: rgba(15, 23, 42, 0.06);
+      color: #475569;
+    }
+    .w-tile-dark {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 11px;
+      padding: 7px 8px;
+    }
+    .w-coral-chart {
+      position: relative;
+      height: 76px;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 10px;
+      align-items: end;
+      padding: 4px 4px 0;
+      margin-top: 8px;
+    }
+    .w-coral-guide {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      top: 46%;
+      border-top: 1.5px dashed rgba(255, 255, 255, 0.22);
+      pointer-events: none;
+    }
+    .w-coral-bar {
+      width: 100%;
+      max-width: 22px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #ff766e 0%, #f25c54 100%);
+      box-shadow: 0 3px 10px rgba(242, 92, 84, 0.24);
+      position: relative;
+      z-index: 1;
+    }
+    .launcher-dock-wrap {
+      position: relative;
+      z-index: 2;
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .launcher-dock {
+      width: 100%;
+      border-radius: 22px;
+      padding: 10px 14px;
+      background: rgba(24, 30, 44, 0.62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      justify-items: center;
+    }
+    .dock-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
+    }
+    .gesture-pill {
+      width: 96px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    /* Home-screen Widget Preview Showcase (Left panel) */
     .widget-stack {
       display: grid;
       gap: 12px;
@@ -935,9 +1283,9 @@
       border-color: #e2e8f0;
     }
     .w-surface.trans-dark {
-      background: rgba(17, 19, 24, 0.72);
-      backdrop-filter: blur(12px);
-      border-color: rgba(255, 255, 255, 0.14);
+      background: linear-gradient(145deg, rgba(28, 36, 52, 0.76), rgba(16, 20, 30, 0.82));
+      backdrop-filter: blur(14px);
+      border-color: rgba(255, 255, 255, 0.16);
       color: #f3f5f8;
     }
     .w-pill {
@@ -950,6 +1298,7 @@
     }
     .w-surface.trans-dark .w-pill {
       background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.10);
     }
     .w-muted {
       color: #9aa3b2;
@@ -993,7 +1342,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">DataFlow 2.3</h1>
+          <h1 class="brand-title">DataFlow 2.4</h1>
           <p class="brand-sub">Android Mobile Data Monitor · <code>app.viday</code></p>
         </div>
       </div>
@@ -1001,7 +1350,7 @@
       <div class="panel">
         <div class="panel-title">
           <span>Download Android Build &amp; Project</span>
-          <span class="tag good">Gradle Ready</span>
+          <span class="tag good">Release v2.4</span>
         </div>
 
         <div class="dl-grid">
@@ -1012,8 +1361,8 @@
                 <line x1="12" y1="18" x2="12.01" y2="18" />
               </svg>
               <span style="text-align:left">
-                <span class="dl-btn-title">Method 1: Download Debug APK as ZIP (Recommended)</span>
-                <span class="dl-btn-meta">Saves DataFlow-debug-apk.zip — unzip to get verified DataFlow-debug.apk</span>
+                <span class="dl-btn-title">Method 1: Download Signed APK as ZIP (Recommended)</span>
+                <span class="dl-btn-meta">Saves DataFlow-v2.4-apk.zip — unzip to get signed DataFlow-v2.4.apk</span>
               </span>
             </span>
             <span class="dl-size" id="apk-zip-size">...</span>
@@ -1027,14 +1376,14 @@
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
               <span style="text-align:left">
-                <span class="dl-btn-title">Method 2: Download Verified APK Directly</span>
-                <span class="dl-btn-meta">DataFlow-debug.apk via verified JSON bundle · minSdk 26 / targetSdk 36</span>
+                <span class="dl-btn-title">Method 2: Download Signed APK Directly</span>
+                <span class="dl-btn-meta">DataFlow-v2.4.apk via verified JSON bundle · minSdk 26 / targetSdk 36</span>
               </span>
             </span>
             <span class="dl-size" id="apk-size">...</span>
           </button>
 
-          <a class="dl-btn secondary" href="/download/app-debug.apk" target="_blank" rel="noopener noreferrer">
+          <a class="dl-btn secondary" href="/download/DataFlow-v2.4.apk" target="_blank" rel="noopener noreferrer">
             <span class="dl-btn-main">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -1069,13 +1418,13 @@
         <ol class="steps">
           <li>Unzip <code>DataFlow-AndroidStudio.zip</code> to get the <code>DataFlow/</code> project folder.</li>
           <li>Open <code>DataFlow/</code> in Android Studio (JDK 21, SDK 36) and let Gradle sync.</li>
-          <li>Click <strong>Build → Build App Bundle(s) / APK(s) → Build APK(s)</strong> or run <code>./gradlew assembleDebug</code>.</li>
+          <li>Run <code>./gradlew assembleRelease</code> to build signed <code>DataFlow-v2.4.apk</code> (no debug APK or AAB).</li>
         </ol>
       </div>
 
       <div class="panel">
         <div class="panel-title">
-          <span>Home Screen Widgets (Nothing / Pixel Style)</span>
+          <span>Home Screen Widgets (Glassmorphic v2.4)</span>
           <span class="tag">3 Native Widgets</span>
         </div>
         <div class="w-controls" id="widgetControls"></div>
@@ -1084,40 +1433,45 @@
 
       <div class="panel">
         <div class="panel-title">
-          <span>Implemented Capabilities</span>
-          <span class="tag">Kotlin + Web Preview</span>
+          <span>What's New in DataFlow v2.4</span>
+          <span class="tag">Stability + Redesign</span>
         </div>
         <ul class="feature-list">
           <li>
             <span class="feature-dot"></span>
-            <span><strong>First-Time Setup Wizard:</strong> Interactive 4-step startup onboarding for Daily vs. Monthly mode, tailored limits (<code>500 MB</code>–<code>5 GB</code> / <code>10</code>–<code>100 GB</code> + Custom), and schedule windows (<code>12 AM–12 AM</code>, <code>12 PM–12 AM</code>, <code>6 AM–12 AM</code>, or Custom hours).</span>
+            <span><strong>Launch Stability &amp; Crash Fixes:</strong> Eliminated 2–3s startup crashes with FGS notification fallbacks, safe <code>NetworkStats</code> cursor closing, bounded icon decoding, and lifecycle-guarded dialogs.</span>
           </li>
           <li>
             <span class="feature-dot"></span>
-            <span><strong>3 Native AppWidgets + Live Configurator:</strong> Dashboard (4×2), Compact (2×1), and 7-Day Daily Stats (4×2) built with zero WebView overhead, shared <code>DataMath</code> + <code>Eng</code> engine, battery-safe <code>JobScheduler</code>, and Material You / Nothing OS themes.</span>
+            <span><strong>Accurate Dual App &amp; Work Profile Counting:</strong> Captures secondary-user UIDs (<code>uid &ge; 100,000</code>) via <code>queryDetails</code> fallback and resolves cloned Dual/Work labels &amp; icons without dropping usage.</span>
           </li>
           <li>
             <span class="feature-dot"></span>
-            <span><strong>Full App Controls &amp; Interactive Analytics:</strong> Dual-SIM/Wi-Fi toggles, search/sort, threshold grouping, unhide manager, and clickable 7-day / billing month / hourly charts.</span>
+            <span><strong>App Usage &amp; Glassmorphic Widgets Redesign:</strong> Clean single-line App Usage header with Filter &amp; Sort sheet, solid blue active period pills, and 3 frosted glass Home Screen widgets.</span>
           </li>
         </ul>
         <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--shell-border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span style="font-size:12px;color:var(--shell-sub);"><strong>Preview Test:</strong> Test the in-app update popup, snooze reminders &amp; progress bar.</span>
+          <span style="font-size:12px;color:var(--shell-sub);"><strong>Preview Test:</strong> Inspect the v2.4 changelog or test the interactive OTA prompt.</span>
           <button type="button" class="btn-df tint" id="previewDemoUpdateBtn">Open Update Popup Demo</button>
         </div>
       </div>
     </div>
 
-    <!-- Right Column: Interactive Android Preview -->
+    <!-- Right Column: Interactive Virtual Android Preview -->
     <div class="device-column">
+      <div class="device-mode-bar" role="tablist" aria-label="Virtual Android Screen">
+        <button type="button" class="device-mode-btn active" id="modeAppBtn" role="tab" aria-selected="true">DataFlow App</button>
+        <button type="button" class="device-mode-btn" id="modeWidgetsBtn" role="tab" aria-selected="false">Home Screen Widgets</button>
+      </div>
       <div class="phone-frame">
         <div class="phone-screen" id="phoneScreen">
-          <div class="status-bar">
-            <span id="clockLabel">9:41</span>
-            <span>5G · 92%</span>
+          <div class="status-bar" id="phoneStatusBar">
+            <span id="clockLabel">12:53</span>
+            <span>4G · 72%</span>
           </div>
           <div class="app-content" id="appContent"></div>
           <nav class="bottom-nav" id="bottomNav"></nav>
+          <div class="launcher-screen" id="launcherScreen" style="display:none;"></div>
           <div id="modalRoot"></div>
           <div id="toastRoot"></div>
         </div>
@@ -1127,36 +1481,38 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'dataflow_preview_state_v1';
+      const STORAGE_KEY = 'dataflow_preview_state_v24';
 
       function defaultApps() {
         return [
-          { uid: 10142, origName: 'YouTube', pkg: 'com.google.android.youtube', rxMb: 582.4, txMb: 34.1, fgPct: 86, hours: [8,4,2,1,0,0,6,18,34,42,38,44,68,52,48,39,46,61,72,22,12,8,6,5] },
-          { uid: 10118, origName: 'Chrome', pkg: 'com.android.chrome', rxMb: 284.6, txMb: 28.4, fgPct: 91, hours: [2,1,0,0,0,1,4,15,24,31,29,22,26,30,28,25,22,18,16,10,5,3,1,0] },
-          { uid: 10205, origName: 'Instagram', pkg: 'com.instagram.android', rxMb: 196.2, txMb: 41.8, fgPct: 74, hours: [4,2,1,0,0,0,2,12,18,16,14,19,28,20,16,18,22,26,18,9,4,2,1,0] },
-          { uid: 10176, origName: 'WhatsApp', pkg: 'com.whatsapp', rxMb: 86.5, txMb: 32.7, fgPct: 68, hours: [1,1,0,0,0,1,3,8,11,10,9,12,14,9,8,9,10,8,6,3,2,1,1,0] },
-          { uid: 10244, origName: 'Spotify', pkg: 'com.spotify.music', rxMb: 74.2, txMb: 6.4, fgPct: 42, hours: [0,0,0,0,0,0,2,14,16,8,6,4,6,8,6,4,6,5,3,1,0,0,0,0] },
-          { uid: -5, origName: 'Removed apps', pkg: 'uninstalled.uid', rxMb: 62.8, txMb: 9.2, fgPct: 50, uninstalled: true, hours: [0,0,0,0,0,0,0,4,8,12,16,14,10,6,2,0,0,0,0,0,0,0,0,0] },
-          { uid: 10301, origName: 'Maps', pkg: 'com.google.android.apps.maps', rxMb: 31.4, txMb: 4.8, fgPct: 82, hours: [0,0,0,0,0,0,1,6,8,4,2,3,2,4,2,1,2,1,0,0,0,0,0,0] },
+          { uid: 10142, origName: 'Kiwi Browser', pkg: 'com.kiwibrowser.browser', rxMb: 37.9, txMb: 2.3, fgPct: 99, hours: [1,0,0,0,0,0,1,2,3,4,3,4,6,4,3,2,3,2,1,1,0,0,0,0] },
+          { uid: 10118, origName: 'Google', pkg: 'com.google.android.googlequicksearchbox', rxMb: 30.9, txMb: 2.3, fgPct: 100, hours: [0,0,0,0,0,1,1,3,4,3,3,2,4,3,2,2,2,1,1,1,0,0,0,0] },
+          { uid: 99910176, userId: 999, dual: true, origName: 'WhatsApp (Dual)', pkg: 'com.whatsapp', rxMb: 21.8, txMb: 4.6, fgPct: 81, hours: [0,0,0,0,0,0,1,2,3,2,2,3,4,2,2,1,2,1,1,0,0,0,0,0] },
+          { uid: 10205, origName: 'Amazon', pkg: 'in.amazon.mShop.android.shopping', rxMb: 21.1, txMb: 1.3, fgPct: 52, hours: [0,0,0,0,0,0,0,1,2,2,3,4,3,2,2,1,1,1,0,0,0,0,0,0] },
+          { uid: 10190, origName: 'YouTube', pkg: 'com.google.android.youtube', rxMb: 12.3, txMb: 1.5, fgPct: 100, hours: [0,0,0,0,0,0,0,1,1,1,2,2,3,1,1,1,1,0,0,0,0,0,0,0] },
+          { uid: 10301, origName: 'Maps', pkg: 'com.google.android.apps.maps', rxMb: 7.3, txMb: 0.8, fgPct: 98, hours: [0,0,0,0,0,0,0,1,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0] },
+          { uid: 10176, origName: 'WhatsApp', pkg: 'com.whatsapp', rxMb: 6.8, txMb: 1.1, fgPct: 76, hours: [0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0] },
+          { uid: 10288, origName: 'ChatGPT', pkg: 'com.openai.chatgpt', rxMb: 2.1, txMb: 0.3, fgPct: 88, hours: [0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0] },
+          { uid: 10244, origName: 'Spotify', pkg: 'com.spotify.music', rxMb: 0.04, txMb: 0.01, fgPct: 35, hours: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
         ];
       }
 
       function buildInitialHistory() {
         const today = new Date();
         const recs = [];
-        const sampleTotals = [1420, 1890, 2240, 1650, 980, 2110, 1740, 1320, 1590, 2060, 1180, 1460, 1820, 1290, 1710, 1950, 880, 1520, 1640, 2310, 1410, 1190, 1540, 1780, 1360, 1490, 1920, 1240, 1680, 1530];
+        const sampleTotals = [420, 390, 220, 235, 250, 340, 154.4, 510, 440, 380, 610, 490, 420, 560, 470, 395, 310, 480, 520, 610, 410, 350, 440, 520, 390, 430, 540, 360, 480, 410];
         for (let i = 1; i <= 30; i++) {
           const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
           const totalMb = sampleTotals[(i - 1) % sampleTotals.length];
-          const rxMb = Number((totalMb * 0.86).toFixed(1));
-          const txMb = Number((totalMb * 0.14).toFixed(1));
+          const rxMb = Number((totalMb * 0.88).toFixed(1));
+          const txMb = Number((totalMb * 0.12).toFixed(1));
           recs.push({
             id: 'win_' + d.toISOString().slice(0, 10),
             dateIso: d.toISOString().slice(0, 10),
             label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
             rxMb,
             txMb,
-            windowLabel: '12:00 PM – 12:00 AM',
+            windowLabel: '12:00 AM – 12:00 AM',
           });
         }
         return recs;
@@ -1164,17 +1520,18 @@
 
       function defaultState() {
         return {
-          tab: 'home',
+          phoneView: 'app', // app | widgets
+          tab: 'apps',
           onboarded: true,
           onboardPage: 0,
           moreInfoOpen: false,
           hiddenOpen: false,
           theme: 'light', // light | dark | system
           base: 1024, // 1024 | 1000
-          limV: 2,
-          limU: 'GB',
+          limV: 833.3,
+          limU: 'MB',
           mode: 0, // 0 = Daily window, 1 = Monthly cycle
-          startMin: 720, // 12:00 PM
+          startMin: 0, // 12:00 AM
           endMin: 0, // 12:00 AM
           cycleDay: 1,
           monthStartDay: 1,
@@ -1191,14 +1548,15 @@
           history: buildInitialHistory(),
           selectedRecentIdx: 0,
           selectedMonthIdx: null,
-          selectedHourIdx: 18,
+          selectedHourIdx: 12,
           selectedAppHourIdx: null,
           appSearch: '',
+          appSort: 0, // 0=Total desc, 1=Background desc, 2=Foreground desc, 3=Name A-Z
           netType: 'mobile', // mobile | wifi
           appPeriod: 0, // 0=Today, 1=Yesterday, 2=Day before yesterday, 3=This month, 4=Previous month
           minKb: 100, // 0 | 100 | 1024
           weekendOn: false,
-          weekendLimV: 3,
+          weekendLimV: 1.5,
           weekendLimU: 'GB',
           rolloverOn: false,
           secondWinOn: false,
@@ -1209,17 +1567,18 @@
           smartDetectSens: 'balanced',
           smartLearnedApps: 4,
           simSlot: 0,
-          wTheme: 'dark', // dark | light | trans-dark
-          wAccent: '#3db2ff',
+          wTheme: 'trans-dark', // trans-dark | dark | light
+          wAccent: '#f25c54',
           wPrivacy: false,
-          demoInstalledVersionCode: 109,
-          demoInstalledVersionName: '2.3',
-          demoRemoteVersionCode: 110,
-          demoRemoteVersionName: '2.4',
+          widgetUpdatedAt: '12:48 pm',
+          demoInstalledVersionCode: 6,
+          demoInstalledVersionName: '2.4',
+          demoRemoteVersionCode: 7,
+          demoRemoteVersionName: '2.5',
           demoSnoozeUntil: 0,
           demoSnoozeLabel: '',
           demoSkippedVersion: 0,
-          modal: null, // { type: 'app', uid } | { type: 'record', id } | { type: 'compare' } | { type: 'confirmClear' } | { type: 'hiddenApps' } | { type: 'obLimit' } | { type: 'obHours' } | { type: 'demoUpdate', ... }
+          modal: null,
         };
       }
 
@@ -1239,9 +1598,9 @@
       let demoDlTimer = null;
 
       function shouldSuppressDemoPrompt(now = Date.now()) {
-        if ((state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110)) return true;
+        if ((state.demoInstalledVersionCode || 6) >= (state.demoRemoteVersionCode || 7)) return true;
         if ((state.demoSnoozeUntil || 0) > now) return true;
-        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 110)) return true;
+        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 7)) return true;
         return false;
       }
 
@@ -1251,8 +1610,8 @@
           const dateTxt = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
           return `${state.demoSnoozeLabel || 'Snoozed'} · Reminds ${dateTxt}`;
         }
-        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 110)) {
-          return `Skipped v${state.demoRemoteVersionName || '2.4'} for auto-popups`;
+        if ((state.demoSkippedVersion || 0) >= (state.demoRemoteVersionCode || 7)) {
+          return `Skipped v${state.demoRemoteVersionName || '2.5'} for auto-popups`;
         }
         return null;
       }
@@ -1661,27 +2020,68 @@
         return 1.0;
       }
 
+      function appIconHtml(a) {
+        const pkg = a.pkg || '';
+        let bg = '#eef2f7';
+        let glyph = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4"/></svg>`;
+        if (pkg.includes('kiwibrowser')) {
+          bg = '#e0f7fa';
+          glyph = `<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="11" cy="12" r="6" fill="#14b8a6"/><path d="M16 12c2 0 4 2 4 4" stroke="#0f766e" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="10" r="1.2" fill="#fff"/></svg>`;
+        } else if (pkg.includes('googlequicksearchbox')) {
+          bg = '#ffffff';
+          glyph = `<svg width="21" height="21" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.4-.2-2H12v3.8h5c-.2 1.2-.9 2.2-1.9 2.9v2.4h3.1c1.8-1.7 2.8-4.1 2.8-7.1z" fill="#4285F4"/><path d="M12 21.4c2.5 0 4.6-.8 6.2-2.3l-3.1-2.4c-.8.6-1.9.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H3.7v2.5C5.3 19.5 8.4 21.4 12 21.4z" fill="#34A853"/><path d="M6.9 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.7H3.7C3 9 2.6 10.5 2.6 12s.4 3 1.1 4.3l3.2-2.5z" fill="#FBBC05"/><path d="M12 6.4c1.4 0 2.6.5 3.6 1.4l2.7-2.7C16.6 3.5 14.5 2.6 12 2.6 8.4 2.6 5.3 4.5 3.7 7.7l3.2 2.5c.7-2.2 2.7-3.8 5.1-3.8z" fill="#EA4335"/></svg>`;
+        } else if (pkg.includes('amazon')) {
+          bg = '#fde68a';
+          glyph = `<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 13c4 4 10 4 14 0" stroke="#111827" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M17 12l2.5 1-1 2.4" stroke="#111827" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+        } else if (pkg.includes('youtube')) {
+          bg = '#fee2e2';
+          glyph = `<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3.5" fill="#ef4444"/><polygon points="10,9.5 15.5,12 10,14.5" fill="#ffffff"/></svg>`;
+        } else if (pkg.includes('whatsapp')) {
+          bg = '#dcfce7';
+          glyph = `<svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3z" fill="#22c55e"/><path d="M9.5 8.8c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .4-.1.6l-.5.6c.6 1 1.4 1.8 2.4 2.4l.6-.5c.2-.1.4-.2.6-.1l1.6.7c.3.1.4.3.4.5v.5c0 .4-.3.8-.7.9-.9.3-2.5 0-4.5-1.5-1.9-1.4-2.9-3.3-2.7-4.4.1-.5.3-.9.5-1.3z" fill="#fff"/></svg>`;
+        } else if (pkg.includes('maps')) {
+          bg = '#ecfeff';
+          glyph = `<svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6c0 4.5 6 12 6 12s6-7.5 6-12a6 6 0 0 0-6-6z" fill="#0ea5e9"/><circle cx="12" cy="9" r="2.3" fill="#fff"/></svg>`;
+        } else if (pkg.includes('openai')) {
+          bg = '#f8fafc';
+          glyph = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M9 12h6M12 9v6"/></svg>`;
+        } else if (pkg.includes('spotify')) {
+          bg = '#dcfce7';
+          glyph = `<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="#16a34a"/><path d="M8 10c2.6-.7 5.6-.5 8 .6M8.6 13c2.1-.5 4.6-.3 6.5.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>`;
+        }
+        const isDual = Boolean(a.dual || (a.uid >= 100000));
+        return `<div class="app-icon-box" style="background:${bg};">${glyph}${isDual ? `<span class="dual-clone-badge" title="Dual App">2</span>` : ''}</div>`;
+      }
+
       function renderApps() {
         const q = (state.appSearch || '').trim().toLowerCase();
         const isWifi = state.netType === 'wifi';
         const period = Number(state.appPeriod || 0);
+        const sortBy = Number(state.appSort || 0);
         const periodLabels = ['Today', 'Yesterday', 'Day before yesterday', 'This month', 'Previous month'];
         const rawAll = allEffectiveApps().map(a => {
           const pScale = periodAppScale(period, a.uid);
-          const netMult = isWifi ? (a.uid === 10142 ? 1.85 : a.uid === 10244 ? 1.4 : 1.15) : 1.0;
+          const netMult = isWifi ? (a.uid === 10190 ? 1.85 : a.uid === 10244 ? 1.4 : 1.15) : 1.0;
           const mult = pScale * netMult;
           if (mult === 1.0) return a;
           const rxMb = Number((a.rxMb * mult).toFixed(1));
           const txMb = Number((a.txMb * mult).toFixed(1));
           return { ...a, rxMb, txMb, totalMb: rxMb + txMb };
         });
-        const sorted = [...rawAll].sort((a, b) => b.totalMb - a.totalMb);
+        const sorted = [...rawAll].sort((a, b) => {
+          if (sortBy === 1) return (b.totalMb * (100 - b.fgPct)) - (a.totalMb * (100 - a.fgPct));
+          if (sortBy === 2) return (b.totalMb * b.fgPct) - (a.totalMb * a.fgPct);
+          if (sortBy === 3) return a.name.localeCompare(b.name);
+          return b.totalMb - a.totalMb;
+        });
         const matching = sorted.filter(a => !q || a.name.toLowerCase().includes(q) || a.origName.toLowerCase().includes(q));
         const minMb = state.minKb === 1024 ? 1 : (state.minKb === 100 ? 0.1 : 0);
         const visible = matching.filter(a => !a.hidden && (q || minMb === 0 || a.totalMb >= minMb || a.modified || a.uninstalled));
+        const smallGroup = matching.filter(a => !a.hidden && !q && minMb > 0 && a.totalMb < minMb && !a.modified && !a.uninstalled);
         const hidden = matching.filter(a => a.hidden);
         const maxMb = Math.max(1, ...rawAll.map(a => a.totalMb));
         const totalAll = rawAll.reduce((s, a) => s + a.totalMb, 0);
+        const filterActive = sortBy !== 0 || state.minKb !== 100;
 
         const rowHtml = (a) => {
           const pctW = Math.max(4, Math.round((a.totalMb / maxMb) * 100));
@@ -1691,55 +2091,68 @@
           return `
             <div class="app-row" data-app-uid="${a.uid}">
               <div class="app-row-top">
-                <div class="app-name">
-                  <span class="app-name-txt">${esc(a.name)}</span>
-                  ${renamed ? `<span class="badge-mini">Renamed</span>` : ''}
-                  ${edited && !isWifi ? `<span class="badge-mini warn">Edited</span>` : ''}
-                  ${a.uninstalled ? `<span class="badge-mini warn">Uninstalled</span>` : ''}
+                <div class="app-ident">
+                  ${appIconHtml(a)}
+                  <div class="app-name">
+                    <span class="app-name-txt">${esc(a.name)}</span>
+                    ${a.dual ? `<span class="badge-mini dual">Dual</span>` : ''}
+                    ${renamed ? `<span class="badge-mini">Renamed</span>` : ''}
+                    ${edited && !isWifi ? `<span class="badge-mini warn">Edited</span>` : ''}
+                    ${a.uninstalled ? `<span class="badge-mini warn">Uninstalled</span>` : ''}
+                  </div>
                 </div>
-                <div class="app-total">${fmtMb(a.totalMb)}</div>
+                <div class="app-total">${fmtMb(a.totalMb)} <span class="app-share">(${share}%)</span></div>
               </div>
               <div class="prog-track">
                 <div class="prog-fill" style="width:${pctW}%"></div>
               </div>
               <div class="app-sub-row">
                 <span>${renamed ? `Orig: ${esc(a.origName)}` : `${a.fgPct}% foreground`}</span>
-                <span>↓ ${fmtMb(a.rxMb)} · ↑ ${fmtMb(a.txMb)} (${share}%)</span>
+                <span>↓ ${fmtMb(a.rxMb)} · ↑ ${fmtMb(a.txMb)}</span>
               </div>
             </div>
           `;
         };
 
-        const simNote = !isWifi && state.simSlot > 0 ? ` (SIM ${state.simSlot})` : '';
-        const periodSubtitle = period === 3
-          ? `This month (from Day ${state.monthStartDay})`
-          : period === 4
-          ? `Previous month (Day ${state.monthStartDay})`
-          : periodLabels[period];
         return `
           <div class="app-header">
-            <div>
-              <h2 class="app-h1">App usage</h2>
-              <div class="app-sub">${state.usageAccess ? `${isWifi ? 'Wi-Fi' : 'Mobile' + simNote} · ${periodSubtitle} · Total ${fmtMb(totalAll)}` : 'Usage access disabled (enable in Settings)'}</div>
-            </div>
+            <h2 class="app-h1">App usage</h2>
             <div class="seg">
-              <button data-net="mobile" class="${!isWifi ? 'active' : ''}">Mobile</button>
-              <button data-net="wifi" class="${isWifi ? 'active' : ''}">Wi-Fi</button>
+              <button data-net="mobile" class="${!isWifi ? 'active' : ''}" style="${!isWifi ? 'background:var(--df-accent);color:#fff;' : ''}">Mobile</button>
+              <button data-net="wifi" class="${isWifi ? 'active' : ''}" style="${isWifi ? 'background:var(--df-accent);color:#fff;' : ''}">Wi-Fi</button>
             </div>
           </div>
 
-          <input type="text" class="df-input search-box" id="appSearchInput" placeholder="Search apps or original names..." value="${esc(state.appSearch)}" />
-
-          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px;">
-            ${periodLabels.map((lbl, idx) => `
-              <button class="btn-df ${period === idx ? 'tint' : 'subtle'}" data-period="${idx}" style="white-space:nowrap;font-size:11px;padding:5px 9px;">${lbl}</button>
-            `).join('')}
-            <button class="btn-df ${state.minKb > 0 ? 'tint' : 'subtle'}" id="cycleMinKbBtn" style="white-space:nowrap;font-size:11px;padding:5px 9px;">
-              ${state.minKb === 0 ? 'Threshold: All' : state.minKb === 1024 ? 'Group < 1 MB' : 'Group < 100 KB'}
+          <div class="search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--df-sub)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.2" y2="16.2" />
+            </svg>
+            <input type="text" id="appSearchInput" placeholder="Search apps or original names..." value="${esc(state.appSearch)}" />
+            ${q ? `<button type="button" class="search-icon-btn" id="clearSearchBtn" aria-label="Clear search">✕</button>` : ''}
+            <button type="button" class="search-icon-btn" id="appFilterBtn" aria-label="Filter and Sort">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="6" x2="20" y2="6" /><circle cx="9" cy="6" r="2" fill="var(--df-card)" />
+                <line x1="4" y1="12" x2="20" y2="12" /><circle cx="15" cy="12" r="2" fill="var(--df-card)" />
+                <line x1="4" y1="18" x2="20" y2="18" /><circle cx="11" cy="18" r="2" fill="var(--df-card)" />
+              </svg>
+              ${filterActive ? `<span class="filter-dot-ind"></span>` : ''}
             </button>
           </div>
 
+          <div class="period-strip">
+            ${periodLabels.map((lbl, idx) => `
+              <button class="period-pill ${period === idx ? 'active' : ''}" data-period="${idx}">${lbl}</button>
+            `).join('')}
+          </div>
+
           ${visible.length ? visible.map(rowHtml).join('') : `<div class="df-card" style="text-align:center;color:var(--df-sub);font-size:13px;">No visible apps match.</div>`}
+
+          ${smallGroup.length ? `
+            <div style="font-size:11.5px;color:var(--df-sub);text-align:center;padding:4px 0 8px;">
+              ${smallGroup.length} small-usage app${smallGroup.length > 1 ? 's' : ''} (&lt; ${state.minKb === 1024 ? '1 MB' : '100 KB'}) grouped · change in Filter
+            </div>
+          ` : ''}
 
           ${hidden.length ? `
             <div class="hidden-accordion">
@@ -2132,18 +2545,20 @@
 
           <div class="df-card">
             <div class="df-card-title"><span>About</span></div>
-            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">${esc(state.demoInstalledVersionName || '2.3')}</span></div>
-            <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">20 Dec 2026</span></div>
+            <div class="field-row"><span>Version</span><span style="color:var(--df-sub)">${esc(state.demoInstalledVersionName || '2.4')}</span></div>
+            <div class="field-row"><span>Version date</span><span style="color:var(--df-sub)">31 Dec 2026</span></div>
             <div class="field-row">
               <div>
                 <div>Check for updates</div>
-                <div style="font-size:11px;color:var(--df-sub)">${esc(demoReminderSummary() || ((state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110) ? 'Up to date (Demo)' : 'Preview test: v2.4 update demo'))}</div>
+                <div style="font-size:11px;color:var(--df-sub)">${esc(demoReminderSummary() || ((state.demoInstalledVersionCode || 6) >= (state.demoRemoteVersionCode || 7) ? 'Up to date' : 'Preview test: v2.5 OTA demo'))}</div>
               </div>
               <span style="display:flex;gap:6px;align-items:center;">
-                ${(demoReminderSummary() || (state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110)) ? `<button class="btn-df subtle" id="btnResetDemoUpdate" style="font-size:11px;padding:5px 8px;">Reset</button>` : ''}
-                <button class="btn-df tint" id="btnCheckUpdates" style="font-size:11.5px;padding:5px 10px;">${shouldSuppressDemoPrompt() ? 'Check' : 'v2.4 Demo'}</button>
+                ${(demoReminderSummary() || (state.demoInstalledVersionCode || 6) >= (state.demoRemoteVersionCode || 7)) ? `<button class="btn-df subtle" id="btnResetDemoUpdate" style="font-size:11px;padding:5px 8px;">Reset</button>` : ''}
+                <button class="btn-df tint" id="btnCheckUpdates" style="font-size:11.5px;padding:5px 10px;">${shouldSuppressDemoPrompt() ? 'Check' : 'OTA Demo'}</button>
               </span>
             </div>
+            <div class="field-row"><span>GitHub</span><span style="color:var(--df-accent);font-weight:600;">omsn1528 ↗</span></div>
+            <div class="field-row"><span>Privacy</span><span style="color:var(--df-sub)">Local usage · GitHub updates</span></div>
           </div>
         `;
       }
@@ -2479,38 +2894,86 @@
               </div>
             </div>
           `;
+        } else if (state.modal.type === 'appFilter') {
+          const curSort = Number(state.appSort || 0);
+          const sortNames = ['Total data used', 'Background data', 'Foreground data', 'App name (A–Z)'];
+          const kbOpts = [
+            { v: 0, l: 'Show all apps individually' },
+            { v: 100, l: 'Group small usage (< 100 KB)' },
+            { v: 1024, l: 'Group small usage (< 1 MB)' },
+          ];
+          root.innerHTML = `
+            <div class="modal-backdrop" id="modalBackdrop">
+              <div class="modal-sheet">
+                <div class="modal-head">
+                  <div>
+                    <div style="font-size:17px;font-weight:750;">Filter &amp; Sort</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">Customize your App usage list</div>
+                  </div>
+                  <button class="modal-close" id="closeModalBtn">×</button>
+                </div>
+                <div style="font-size:11px;font-weight:750;color:var(--df-sub);letter-spacing:0.04em;margin-bottom:7px;">SORT ORDER</div>
+                <div style="display:grid;gap:7px;margin-bottom:14px;">
+                  ${sortNames.map((label, idx) => {
+                    const active = idx === curSort;
+                    return `
+                      <button type="button" data-pick-sort="${idx}" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 13px;border-radius:12px;cursor:pointer;font-size:13.5px;font-weight:${active ? '700' : '500'};border:1px solid ${active ? 'var(--df-accent)' : 'var(--df-line)'};background:${active ? 'var(--df-tint)' : 'var(--df-bg)'};color:${active ? 'var(--df-accent)' : 'var(--df-text)'};">
+                        <span>${esc(label)}</span>
+                        ${active ? `<span>✓</span>` : ''}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+                <div style="font-size:11px;font-weight:750;color:var(--df-sub);letter-spacing:0.04em;margin-bottom:7px;">SMALL USAGE GROUPING</div>
+                <div style="display:grid;gap:7px;margin-bottom:14px;">
+                  ${kbOpts.map(o => {
+                    const active = Number(state.minKb) === o.v;
+                    return `
+                      <button type="button" data-pick-minkb="${o.v}" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 13px;border-radius:12px;cursor:pointer;font-size:13.5px;font-weight:${active ? '700' : '500'};border:1px solid ${active ? 'var(--df-accent)' : 'var(--df-line)'};background:${active ? 'var(--df-tint)' : 'var(--df-bg)'};color:${active ? 'var(--df-accent)' : 'var(--df-text)'};">
+                        <span>${esc(o.l)}</span>
+                        ${active ? `<span>✓</span>` : ''}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+                <button class="btn-df accent" id="closeModalActionBtn" style="width:100%;">Done</button>
+              </div>
+            </div>
+          `;
         } else if (state.modal.type === 'demoUpdate') {
           const m = state.modal;
-          const upToDate = (state.demoInstalledVersionCode || 109) >= (state.demoRemoteVersionCode || 110);
+          const upToDate = (state.demoInstalledVersionCode || 6) >= (state.demoRemoteVersionCode || 7);
           root.innerHTML = `
             <div class="modal-backdrop" id="modalBackdrop">
               <div class="modal-sheet">
                 <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(168,100,0,0.14);color:var(--df-warn);font-size:10.5px;font-weight:750;padding:4px 9px;border-radius:8px;margin-bottom:10px;">
-                  <span>PREVIEW TEST · GOOGLE AI STUDIO DEMO ONLY</span>
+                  <span>PREVIEW TEST · OTA UPDATE SIMULATOR</span>
                 </div>
                 <div class="modal-head">
                   <div>
-                    <div style="font-size:17px;font-weight:750;">${upToDate ? 'Already up to date · v2.4' : 'Update available · v2.4'}</div>
-                    <div style="font-size:11.5px;color:var(--df-sub);">${upToDate ? 'Simulated install complete for preview testing' : 'Signed Release APK · Simulated new release (current v2.3)'}</div>
+                    <div style="font-size:17px;font-weight:750;">${upToDate ? 'Up to date · DataFlow v2.4' : 'Update available · v2.5 (Demo)'}</div>
+                    <div style="font-size:11.5px;color:var(--df-sub);">${upToDate ? 'Running DataFlow v2.4 signed release build' : 'Signed Release APK · DataFlow-v2.5.apk (current v2.4)'}</div>
                   </div>
                   <button class="modal-close" id="closeModalBtn">×</button>
                 </div>
 
                 <div style="background:var(--df-bg);border:1px solid var(--df-line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Installed version</span><strong>v${esc(state.demoInstalledVersionName || '2.3')}</strong></div>
-                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Available update</span><strong>v2.4 (build 110)</strong></div>
-                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--df-sub);">Package size</span><strong>2.74 MB</strong></div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Installed version</span><strong>v${esc(state.demoInstalledVersionName || '2.4')}</strong></div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:var(--df-sub);">Target release</span><strong>v2.4 (build 6) · Signed APK</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--df-sub);">Package format</span><strong>Release APK only (no debug / AAB)</strong></div>
                 </div>
 
                 <button type="button" class="btn-df tint" id="demoChangelogBtn" style="font-size:11.5px;padding:5px 10px;margin-bottom:8px;">
-                  ${m.changelogOpen ? 'Hide changelog ▲' : 'View changelog ▾'}
+                  ${m.changelogOpen ? 'Hide v2.4 changelog ▲' : 'View v2.4 changelog ▾'}
                 </button>
                 ${m.changelogOpen ? `
-                  <div style="background:var(--df-tint);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:11.5px;">
-                    <div style="font-weight:700;color:var(--df-accent);margin-bottom:4px;">What's new in v2.4 (Demo)</div>
-                    <div>• Smooth in-app signed APK updates with live progress</div>
-                    <div>• Smart update reminders (Tomorrow, 3 days, Next week, Skip)</div>
-                    <div>• Batched hourly analytics &amp; persistent Settings scroll</div>
+                  <div style="background:var(--df-tint);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:11.5px;line-height:1.45;">
+                    <div style="font-weight:700;color:var(--df-accent);margin-bottom:4px;">What's fixed &amp; redesigned in v2.4</div>
+                    <div>• Eliminated 2–3s startup crashes (FGS &amp; cursor leaks fixed)</div>
+                    <div>• Accurate Dual App &amp; Work profile UID counting</div>
+                    <div>• Cleaner App Usage header + Filter &amp; Sort sheet</div>
+                    <div>• Redesigned 3 frosted glassmorphic Home Screen widgets</div>
+                    <div>• Removed Developer Always ON row from About</div>
                   </div>
                 ` : ''}
 
@@ -2521,7 +2984,7 @@
                       <button type="button" class="btn-df subtle" data-demo-remind="tomorrow" style="font-size:11.5px;padding:6px 10px;">Tomorrow</button>
                       <button type="button" class="btn-df subtle" data-demo-remind="3days" style="font-size:11.5px;padding:6px 10px;">In 3 days</button>
                       <button type="button" class="btn-df subtle" data-demo-remind="nextweek" style="font-size:11.5px;padding:6px 10px;">Next week</button>
-                      <button type="button" class="btn-df subtle" data-demo-remind="skip" style="font-size:11.5px;padding:6px 10px;color:var(--df-sub);">Skip v2.4</button>
+                      <button type="button" class="btn-df subtle" data-demo-remind="skip" style="font-size:11.5px;padding:6px 10px;color:var(--df-sub);">Skip</button>
                     </div>
                   </div>
                 ` : ''}
@@ -2539,7 +3002,7 @@
 
                 <div style="display:grid;grid-template-columns:${upToDate ? '1fr' : '1fr 1fr'};gap:8px;">
                   ${upToDate ? `
-                    <button type="button" class="btn-df subtle" id="demoResetFromModalBtn">Reset Demo to v2.3</button>
+                    <button type="button" class="btn-df subtle" id="demoResetFromModalBtn">Reset Demo to test OTA</button>
                   ` : `
                     <button type="button" class="btn-df subtle" id="demoLaterBtn">${m.downloading ? 'Cancel' : (m.autoTriggered ? 'Later' : 'Close')}</button>
                     <button type="button" class="btn-df accent" id="demoUpdateNowBtn" ${m.downloading ? 'disabled style="opacity:0.6;"' : ''}>
@@ -2573,6 +3036,25 @@
         const closeAction = document.getElementById('closeModalActionBtn');
         if (closeAction) closeAction.onclick = () => { state.modal = null; renderModal(); };
 
+        if (state.modal?.type === 'appFilter') {
+          document.querySelectorAll('[data-pick-sort]').forEach(btn => {
+            btn.onclick = () => {
+              state.appSort = Number(btn.dataset.pickSort);
+              state.modal = null;
+              saveState();
+              render();
+            };
+          });
+          document.querySelectorAll('[data-pick-minkb]').forEach(btn => {
+            btn.onclick = () => {
+              state.minKb = Number(btn.dataset.pickMinkb);
+              state.modal = null;
+              saveState();
+              render();
+            };
+          });
+        }
+
         if (state.modal?.type === 'demoUpdate') {
           const chBtn = document.getElementById('demoChangelogBtn');
           if (chBtn) chBtn.onclick = () => { state.modal.changelogOpen = !state.modal.changelogOpen; renderModal(); };
@@ -2594,9 +3076,9 @@
                 state.demoSnoozeLabel = 'Next week';
                 showToast('Demo reminder set: Next week (suppressed 7 days)');
               } else if (kind === 'skip') {
-                state.demoSkippedVersion = state.demoRemoteVersionCode || 110;
+                state.demoSkippedVersion = state.demoRemoteVersionCode || 7;
                 state.demoSnoozeUntil = 0;
-                showToast('Demo: Skipped v2.4 for auto-popups');
+                showToast('Demo: Skipped auto-popup');
               }
               state.modal = null;
               saveState();
@@ -2629,13 +3111,13 @@
           if (updBtn) updBtn.onclick = () => {
             if (state.modal?.downloading) return;
             if (state.modal?.verified) {
-              state.demoInstalledVersionCode = state.demoRemoteVersionCode || 110;
-              state.demoInstalledVersionName = state.demoRemoteVersionName || '2.4';
+              state.demoInstalledVersionCode = state.demoRemoteVersionCode || 7;
+              state.demoInstalledVersionName = state.demoRemoteVersionName || '2.5';
               state.demoSnoozeUntil = 0;
               state.demoSkippedVersion = 0;
               state.modal = null;
               saveState();
-              showToast('Demo updated to v2.4! Use Reset in About to test again.');
+              showToast('Demo update complete! Use Reset in About to test again.');
               render();
               return;
             }
@@ -2664,8 +3146,8 @@
 
           const resetFromModal = document.getElementById('demoResetFromModalBtn');
           if (resetFromModal) resetFromModal.onclick = () => {
-            state.demoInstalledVersionCode = 109;
-            state.demoInstalledVersionName = '2.3';
+            state.demoInstalledVersionCode = 6;
+            state.demoInstalledVersionName = '2.4';
             state.demoSnoozeUntil = 0;
             state.demoSnoozeLabel = '';
             state.demoSkippedVersion = 0;
@@ -2972,10 +3454,17 @@
           document.querySelectorAll('[data-period]').forEach(b => {
             b.onclick = () => { state.appPeriod = Number(b.dataset.period); saveState(); render(); };
           });
-          const minBtn = document.getElementById('cycleMinKbBtn');
-          if (minBtn) minBtn.onclick = () => {
-            state.minKb = state.minKb === 100 ? 1024 : (state.minKb === 1024 ? 0 : 100);
-            saveState(); render();
+          const filterBtn = document.getElementById('appFilterBtn');
+          if (filterBtn) filterBtn.onclick = () => {
+            state.modal = { type: 'appFilter' };
+            renderModal();
+          };
+          const clearBtn = document.getElementById('clearSearchBtn');
+          if (clearBtn) clearBtn.onclick = () => {
+            state.appSearch = '';
+            render();
+            const inp = document.getElementById('appSearchInput');
+            if (inp) inp.focus();
           };
           const searchEl = document.getElementById('appSearchInput');
           searchEl.oninput = () => {
@@ -3200,8 +3689,8 @@
           };
           const rstUpdBtn = document.getElementById('btnResetDemoUpdate');
           if (rstUpdBtn) rstUpdBtn.onclick = () => {
-            state.demoInstalledVersionCode = 109;
-            state.demoInstalledVersionName = '2.3';
+            state.demoInstalledVersionCode = 6;
+            state.demoInstalledVersionName = '2.4';
             state.demoSnoozeUntil = 0;
             state.demoSnoozeLabel = '';
             state.demoSkippedVersion = 0;
@@ -3224,44 +3713,198 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      function renderWidgetShowcase() {
-        const ctrl = document.getElementById('widgetControls');
-        const box = document.getElementById('widgetShowcase');
-        if (!ctrl || !box) return;
-        ctrl.innerHTML = `
-          <button type="button" class="w-chip ${state.wTheme === 'dark' ? 'active' : ''}" data-wt="dark">Nothing Dark</button>
-          <button type="button" class="w-chip ${state.wTheme === 'light' ? 'active' : ''}" data-wt="light">Pixel Light</button>
-          <button type="button" class="w-chip ${state.wTheme === 'trans-dark' ? 'active' : ''}" data-wt="trans-dark">Glass</button>
-          <button type="button" class="w-chip ${state.wAccent === '#3db2ff' ? 'active' : ''}" data-wa="#3db2ff">Blue</button>
-          <button type="button" class="w-chip ${state.wAccent === '#2fd6a0' ? 'active' : ''}" data-wa="#2fd6a0">Emerald</button>
-          <button type="button" class="w-chip ${state.wAccent === '#ff453a' ? 'active' : ''}" data-wa="#ff453a">Nothing Red</button>
-          <button type="button" class="w-chip ${state.wPrivacy ? 'active' : ''}" id="wPrivBtn">${state.wPrivacy ? 'Numbers: Hidden' : 'Hide Numbers'}</button>
-        `;
+      function buildWidgetMetrics() {
         const cw = currentWindowUsage();
         const lim = limitMb();
         const pct = Math.round((cw.totalMb / lim) * 100);
         const rem = Math.max(0, lim - cw.totalMb);
         const hide = state.wPrivacy;
         const val = (mb) => hide ? '••••' : fmtMb(mb);
+        const recent = state.history.slice(0, 6).reverse().map((r, i) => ({
+          lbl: ['T', 'F', 'S', 'S', 'M', 'T'][i % 6],
+          total: r.rxMb + r.txMb,
+          today: false,
+        }));
+        const days = recent.concat([{ lbl: 'W', total: cw.totalMb, today: true }]);
+        const maxBar = Math.max(lim, ...days.map(d => d.total), 1);
+        return { cw, lim, pct, rem, hide, val, days, maxBar };
+      }
+
+      function refreshWidgetUsageNow() {
+        const first = state.apps[0];
+        const ov = state.overrides[first.uid] || {};
+        if (ov.rxMb == null) {
+          first.rxMb = Number((first.rxMb + 0.6).toFixed(1));
+        }
+        const now = new Date();
+        const h12 = now.getHours() % 12 || 12;
+        const ap = now.getHours() >= 12 ? 'pm' : 'am';
+        state.widgetUpdatedAt = `${h12}:${String(now.getMinutes()).padStart(2, '0')} ${ap}`;
+        saveState();
+        showToast('Widgets synced');
+        render();
+      }
+
+      function renderLauncherScreen() {
+        const host = document.getElementById('launcherScreen');
+        if (!host) return;
+        const { cw, pct, rem, hide, val, days, maxBar } = buildWidgetMetrics();
+        const ringR = 22;
+        const ringC = 2 * Math.PI * ringR;
+        const ringOff = ringC * (1 - Math.min(1, pct / 100));
+        const resetText = state.mode === 0 ? 'Resets 12:00 am' : `Cycle Day ${state.cycleDay}`;
+
+        host.innerHTML = `
+          <div class="launcher-skyline"></div>
+          <div class="launcher-widgets">
+            <!-- Dashboard (4x2) Frosted Glass Dark -->
+            <div class="w-glass-dark">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span style="font-size:10.5px;font-weight:800;letter-spacing:0.06em;color:#cbd5e1;">DATAFLOW</span>
+                  <span class="w-badge-blue">${state.mode === 0 ? 'DAILY' : 'MONTHLY'}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span style="font-size:10px;color:#94a3b8;">Updated ${esc(state.widgetUpdatedAt || '12:48 pm')}</span>
+                  <button type="button" class="w-circle-btn" data-widget-refresh title="Refresh widget" aria-label="Refresh dashboard widget">↻</button>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                <div>
+                  <div style="display:flex;align-items:baseline;gap:6px;">
+                    <span style="font-size:23px;font-weight:800;letter-spacing:-0.02em;">${val(cw.totalMb)}</span>
+                    <span style="font-size:11.5px;color:#94a3b8;">of ${hide ? '••••' : `${state.limV} ${state.limU}`}</span>
+                  </div>
+                  <div style="font-size:11.5px;font-weight:700;color:${pct >= 100 ? '#ff6b6b' : '#2fd6a0'};margin-top:2px;">${val(rem)} left · ${pct}%</div>
+                </div>
+                <svg width="54" height="54" viewBox="0 0 54 54">
+                  <circle cx="27" cy="27" r="${ringR}" stroke="rgba(255,255,255,0.14)" stroke-width="5" fill="none" />
+                  <circle cx="27" cy="27" r="${ringR}" stroke="#3db2ff" stroke-width="5" stroke-linecap="round" fill="none"
+                    transform="rotate(-90 27 27)" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOff.toFixed(1)}" />
+                  <text x="27" y="31" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">${Math.min(pct, 999)}%</text>
+                </svg>
+              </div>
+              <div style="height:5px;border-radius:99px;background:rgba(255,255,255,0.14);margin:8px 0 10px;overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:#3db2ff;border-radius:99px;"></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:7px;font-size:10.5px;">
+                <div class="w-tile-dark"><div style="font-size:9.5px;color:#94a3b8;">↓ Down</div><strong style="font-size:11.5px;">${val(cw.rxMb)}</strong></div>
+                <div class="w-tile-dark"><div style="font-size:9.5px;color:#94a3b8;">↑ Up</div><strong style="font-size:11.5px;">${val(cw.txMb)}</strong></div>
+                <div class="w-tile-dark"><div style="font-size:9.5px;color:#94a3b8;">${resetText}</div><strong style="font-size:11.5px;color:#5bc0ff;">11h 13m left</strong></div>
+              </div>
+            </div>
+
+            <!-- Compact (2x1) Frosted Glass Light Amber -->
+            <div class="w-glass-light" style="max-width:210px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span style="font-size:10px;font-weight:800;letter-spacing:0.06em;color:#475569;">DATAFLOW</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="w-badge-amber">${pct}%</span>
+                  <button type="button" class="w-circle-btn light" data-widget-refresh title="Refresh compact widget" aria-label="Refresh compact widget">↻</button>
+                </div>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:6px;margin:7px 0 8px;">
+                <strong style="font-size:17px;letter-spacing:-0.01em;">${val(cw.totalMb)}</strong>
+                <span style="font-size:11px;color:#64748b;">${val(rem)} left</span>
+              </div>
+              <div style="height:5px;border-radius:99px;background:rgba(15,23,42,0.10);overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:#f59e0b;border-radius:99px;"></div>
+              </div>
+            </div>
+
+            <!-- 7-Day Stats (4x2) Coral Glass Dark -->
+            <div class="w-glass-dark">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:10px;font-weight:800;letter-spacing:0.06em;color:#cbd5e1;">DAILY USAGE · 7 DAYS</span>
+                <button type="button" class="w-circle-btn" data-widget-refresh title="Refresh 7-day widget" aria-label="Refresh 7-day widget">↻</button>
+              </div>
+              <div style="margin-top:4px;display:flex;align-items:baseline;gap:6px;">
+                <span style="font-size:19px;font-weight:800;">${val(cw.totalMb)}</span>
+                <span style="font-size:11px;color:#94a3b8;">today · updated ${esc(state.widgetUpdatedAt || '12:48 pm')}</span>
+              </div>
+              <div class="w-coral-chart">
+                <div class="w-coral-guide"></div>
+                ${days.map(d => {
+                  const h = Math.max(12, Math.round((d.total / maxBar) * 100));
+                  return `<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
+                    <div class="w-coral-bar" style="height:${h}%;"></div>
+                  </div>`;
+                }).join('')}
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px;text-align:center;margin-top:6px;font-size:10.5px;">
+                ${days.map(d => `<span style="color:${d.today ? '#ffffff' : '#94a3b8'};font-weight:${d.today ? '800' : '600'};">${d.lbl}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="launcher-dock-wrap">
+            <div class="launcher-dock">
+              <div class="dock-icon" data-launch-app="apps" style="background:linear-gradient(135deg,#0a6ee8,#10b981);" title="Open DataFlow App">
+                <svg width="24" height="24" viewBox="0 0 108 108" fill="none">
+                  <path d="M40 66V33M29 44L40 32L51 44" stroke="rgba(255,255,255,0.9)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M68 42V75M57 64L68 76L79 64" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="dock-icon" data-launch-app="home" style="background:#22c55e;" title="Phone / Quota">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.3 1.2.4 2.5.6 3.9.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.4.2 2.7.6 3.9.1.4 0 .8-.3 1.1l-2.2 1.8z"/></svg>
+              </div>
+              <div class="dock-icon" data-launch-app="analytics" style="background:#2563eb;" title="Analytics">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M4 4h16v12H7l-3 3V4z"/></svg>
+              </div>
+              <div class="dock-icon" data-launch-app="settings" style="background:#f8fafc;" title="Chrome / Settings">
+                <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ef4444"/><path d="M12 12h9a9 9 0 0 1-13.5 7.8L12 12z" fill="#facc15"/><path d="M12 12l-4.5 7.8A9 9 0 0 1 4.2 7.5L12 12z" fill="#22c55e"/><circle cx="12" cy="12" r="4" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/></svg>
+              </div>
+            </div>
+            <div class="gesture-pill"></div>
+          </div>
+        `;
+
+        host.querySelectorAll('[data-widget-refresh]').forEach(b => {
+          b.onclick = (e) => {
+            e.stopPropagation();
+            refreshWidgetUsageNow();
+          };
+        });
+        host.querySelectorAll('[data-launch-app]').forEach(el => {
+          el.onclick = () => {
+            state.phoneView = 'app';
+            state.tab = el.dataset.launchApp || 'home';
+            saveState();
+            render();
+          };
+        });
+      }
+
+      function renderWidgetShowcase() {
+        const ctrl = document.getElementById('widgetControls');
+        const box = document.getElementById('widgetShowcase');
+        if (!ctrl || !box) return;
+        ctrl.innerHTML = `
+          <button type="button" class="w-chip ${state.wTheme === 'trans-dark' ? 'active' : ''}" data-wt="trans-dark">Glass Dark</button>
+          <button type="button" class="w-chip ${state.wTheme === 'dark' ? 'active' : ''}" data-wt="dark">Nothing Dark</button>
+          <button type="button" class="w-chip ${state.wTheme === 'light' ? 'active' : ''}" data-wt="light">Pixel Light</button>
+          <button type="button" class="w-chip ${state.wAccent === '#f25c54' ? 'active' : ''}" data-wa="#f25c54">Coral Red</button>
+          <button type="button" class="w-chip ${state.wAccent === '#3db2ff' ? 'active' : ''}" data-wa="#3db2ff">Blue</button>
+          <button type="button" class="w-chip ${state.wAccent === '#2fd6a0' ? 'active' : ''}" data-wa="#2fd6a0">Emerald</button>
+          <button type="button" class="w-chip ${state.wPrivacy ? 'active' : ''}" id="wPrivBtn">${state.wPrivacy ? 'Numbers: Hidden' : 'Hide Numbers'}</button>
+        `;
+        const { cw, pct, rem, hide, val, days, maxBar } = buildWidgetMetrics();
         const acc = state.wAccent;
         const surfCls = state.wTheme === 'light' ? 'light' : (state.wTheme === 'trans-dark' ? 'trans-dark' : '');
-        const trackBg = state.wTheme === 'light' ? '#e2e8f0' : '#242b38';
-        const recent = state.history.slice(0, 7).reverse();
-        const yday = state.history[0] ? (state.history[0].rxMb + state.history[0].txMb) : 0;
-        const avg = state.history.length ? state.history.slice(0, 7).reduce((s, r) => s + r.rxMb + r.txMb, 0) / Math.min(7, state.history.length) : 0;
-        const maxBar = Math.max(lim, ...recent.map(r => r.rxMb + r.txMb), 1);
+        const trackBg = state.wTheme === 'light' ? '#e2e8f0' : 'rgba(255,255,255,0.12)';
         const ringR = 21;
         const ringC = 2 * Math.PI * ringR;
         const ringOff = ringC * (1 - Math.min(1, pct / 100));
 
         box.innerHTML = `
           <div class="widget-stack ${state.wTheme === 'light' ? 'wallpaper-light' : ''}">
-            <!-- Widget 1: Live Data Usage Dashboard (4x2) -->
             <div class="w-surface ${surfCls}">
               <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;letter-spacing:0.06em;">
-                <span class="w-muted">DATAFLOW</span>
-                <span class="w-pill" style="padding:2px 7px;color:${acc};">${state.mode === 0 ? 'DAILY' : 'MONTHLY'}</span>
-                <span class="w-muted">Updated now</span>
+                <span style="display:flex;align-items:center;gap:6px;">
+                  <span class="w-muted">DATAFLOW</span>
+                  <span class="w-pill" style="padding:2px 7px;color:#3db2ff;">${state.mode === 0 ? 'DAILY' : 'MONTHLY'}</span>
+                </span>
+                <span class="w-muted">Updated ${esc(state.widgetUpdatedAt || '12:48 pm')}</span>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
                 <div>
@@ -3273,56 +3916,51 @@
                 </div>
                 <svg width="52" height="52" viewBox="0 0 52 52">
                   <circle cx="26" cy="26" r="${ringR}" stroke="${trackBg}" stroke-width="5" fill="none" />
-                  <circle cx="26" cy="26" r="${ringR}" stroke="${acc}" stroke-width="5" stroke-linecap="round" fill="none"
+                  <circle cx="26" cy="26" r="${ringR}" stroke="#3db2ff" stroke-width="5" stroke-linecap="round" fill="none"
                     transform="rotate(-90 26 26)" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${ringOff.toFixed(1)}" />
                   <text x="26" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${Math.min(pct, 999)}%</text>
                 </svg>
               </div>
-              <div style="height:6px;border-radius:99px;background:${trackBg};margin:8px 0;overflow:hidden;">
-                <div style="height:100%;width:${Math.min(100, pct)}%;background:${acc};border-radius:99px;"></div>
+              <div style="height:5px;border-radius:99px;background:${trackBg};margin:8px 0;overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:#3db2ff;border-radius:99px;"></div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:10.5px;">
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">DOWNLOAD</div><strong>${val(cw.rxMb)}</strong></div>
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">UPLOAD</div><strong>${val(cw.txMb)}</strong></div>
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">RESET</div><strong style="color:${acc};">${state.mode === 0 ? '9h left' : '12d left'}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">↓ Down</div><strong>${val(cw.rxMb)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">↑ Up</div><strong>${val(cw.txMb)}</strong></div>
+                <div class="w-pill"><div class="w-muted" style="font-size:9px;">Reset</div><strong style="color:#3db2ff;">11h 13m</strong></div>
               </div>
             </div>
 
-            <!-- Widget 2: Compact Data Usage (2x1) -->
             <div class="w-surface ${surfCls}" style="max-width:215px;">
               <div style="display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;">
                 <span class="w-muted" style="letter-spacing:0.06em;">DATAFLOW</span>
-                <span class="w-pill" style="padding:2px 6px;color:${acc};">${pct}%</span>
+                <span class="w-pill" style="padding:2px 7px;color:#f59e0b;">${pct}%</span>
               </div>
               <div style="display:flex;align-items:baseline;justify-content:space-between;margin:5px 0 6px;">
                 <strong style="font-size:16px;">${val(cw.totalMb)}</strong>
                 <span class="w-muted" style="font-size:10.5px;">${val(rem)} left</span>
               </div>
-              <div style="height:6px;border-radius:99px;background:${trackBg};overflow:hidden;">
-                <div style="height:100%;width:${Math.min(100, pct)}%;background:${acc};border-radius:99px;"></div>
+              <div style="height:5px;border-radius:99px;background:${trackBg};overflow:hidden;">
+                <div style="height:100%;width:${Math.min(100, pct)}%;background:#f59e0b;border-radius:99px;"></div>
               </div>
             </div>
 
-            <!-- Widget 3: Daily Usage Statistics (4x2) -->
             <div class="w-surface ${surfCls}">
               <div style="display:flex;align-items:center;justify-content:space-between;">
                 <span class="w-muted" style="font-size:10px;font-weight:700;letter-spacing:0.06em;">DAILY USAGE · 7 DAYS</span>
                 <span style="font-size:14px;font-weight:800;">${val(cw.totalMb)} <span class="w-muted" style="font-size:10.5px;font-weight:500;">today</span></span>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:52px;margin:10px 0 8px;">
-                ${recent.map((r, i) => {
-                  const t = r.rxMb + r.txMb;
-                  const h = Math.max(10, Math.round((t / maxBar) * 100));
-                  const isOver = t > lim;
-                  return `<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
-                    <div style="width:12px;height:${h}%;border-radius:4px;background:${isOver ? '#ff5a5f' : acc};opacity:${i === recent.length - 1 ? 1 : 0.72};"></div>
+              <div style="position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:56px;margin:10px 0 6px;">
+                <div style="position:absolute;left:0;right:0;top:46%;border-top:1px dashed rgba(148,163,184,0.35);"></div>
+                ${days.map(d => {
+                  const h = Math.max(12, Math.round((d.total / maxBar) * 100));
+                  return `<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;position:relative;z-index:1;">
+                    <div style="width:14px;height:${h}%;border-radius:5px;background:${acc};"></div>
                   </div>`;
                 }).join('')}
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:10.5px;">
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">YESTERDAY</div><strong>${val(yday)}</strong></div>
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">7D AVG</div><strong>${val(avg)}</strong></div>
-                <div class="w-pill"><div class="w-muted" style="font-size:9px;">TARGET</div><strong style="color:${acc};">${hide ? '••••' : `${state.limV} ${state.limU}`}</strong></div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center;font-size:10px;">
+                ${days.map(d => `<span style="font-weight:${d.today ? '800' : '600'};opacity:${d.today ? '1' : '0.68'};">${d.lbl}</span>`).join('')}
               </div>
             </div>
           </div>
@@ -3342,9 +3980,41 @@
 
       function render() {
         applyTheme();
-        renderNav();
         renderWidgetShowcase();
+        const isWidgetsView = state.phoneView === 'widgets';
+        const modeAppBtn = document.getElementById('modeAppBtn');
+        const modeWidgetsBtn = document.getElementById('modeWidgetsBtn');
+        if (modeAppBtn) {
+          modeAppBtn.classList.toggle('active', !isWidgetsView);
+          modeAppBtn.setAttribute('aria-selected', String(!isWidgetsView));
+        }
+        if (modeWidgetsBtn) {
+          modeWidgetsBtn.classList.toggle('active', isWidgetsView);
+          modeWidgetsBtn.setAttribute('aria-selected', String(isWidgetsView));
+        }
+        const statusEl = document.getElementById('phoneStatusBar');
         const c = document.getElementById('appContent');
+        const nav = document.getElementById('bottomNav');
+        const launcher = document.getElementById('launcherScreen');
+        if (statusEl) {
+          statusEl.style.background = isWidgetsView ? '#101b33' : '';
+          statusEl.style.color = isWidgetsView ? '#e2e8f0' : '';
+        }
+        if (isWidgetsView) {
+          if (c) c.style.display = 'none';
+          if (nav) nav.style.display = 'none';
+          if (launcher) {
+            launcher.style.display = 'flex';
+            renderLauncherScreen();
+          }
+          renderModal();
+          return;
+        }
+        if (launcher) launcher.style.display = 'none';
+        if (c) c.style.display = '';
+        if (nav) nav.style.display = '';
+
+        renderNav();
         if (lastRenderedTab && c) {
           tabScrollCache[lastRenderedTab] = c.scrollTop;
         }
@@ -3469,15 +4139,17 @@
       }
       refreshArtifacts(0);
 
+      const modeAppBtn = document.getElementById('modeAppBtn');
+      const modeWidgetsBtn = document.getElementById('modeWidgetsBtn');
+      if (modeAppBtn) modeAppBtn.onclick = () => { state.phoneView = 'app'; saveState(); render(); };
+      if (modeWidgetsBtn) modeWidgetsBtn.onclick = () => { state.phoneView = 'widgets'; saveState(); render(); };
+
       const demoTriggerBtn = document.getElementById('previewDemoUpdateBtn');
       if (demoTriggerBtn) {
-        demoTriggerBtn.onclick = () => openDemoUpdateModal(true);
+        demoTriggerBtn.onclick = () => openDemoUpdateModal(false);
       }
 
       render();
-      if (state.onboarded && !shouldSuppressDemoPrompt()) {
-        openDemoUpdateModal(true);
-      }
     })();
   </script>
 </body>

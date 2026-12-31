@@ -3,7 +3,7 @@
     android:id="@+id/dash_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_bg_trans_dark"
     android:orientation="vertical"
     android:padding="14dp">
 
@@ -20,8 +20,8 @@
             android:layout_height="wrap_content"
             android:letterSpacing="0.08"
             android:text="DATAFLOW"
-            android:textColor="#9AA3B2"
-            android:textSize="10sp"
+            android:textColor="#D0D8E8"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -29,10 +29,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:background="@drawable/widget_pill_dark"
-            android:paddingLeft="6dp"
+            android:background="@drawable/widget_pill_glass_dark"
+            android:paddingLeft="7dp"
             android:paddingTop="2dp"
-            android:paddingRight="6dp"
+            android:paddingRight="7dp"
             android:paddingBottom="2dp"
             android:text="DAILY"
             android:textColor="#3DB2FF"
@@ -48,23 +48,20 @@
             android:gravity="end"
             android:paddingEnd="8dp"
             android:singleLine="true"
-            android:text="Updated 1:15 PM"
-            android:textColor="#7D8798"
-            android:textSize="10sp" />
+            android:text="Updated 12:46 pm"
+            android:textColor="#B8C2D4"
+            android:textSize="10.5sp" />
 
         <TextView
             android:id="@+id/dash_refresh"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_dark"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_circle_btn_dark"
             android:contentDescription="Refresh widget"
-            android:paddingLeft="8dp"
-            android:paddingTop="3dp"
-            android:paddingRight="8dp"
-            android:paddingBottom="3dp"
+            android:gravity="center"
             android:text="↻"
-            android:textColor="#3DB2FF"
-            android:textSize="12sp"
+            android:textColor="#D8E2F2"
+            android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -72,7 +69,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -82,7 +79,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingEnd="8dp">
+            android:paddingEnd="10dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -95,8 +92,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:singleLine="true"
-                    android:text="1.44 GB"
-                    android:textColor="#F3F5F8"
+                    android:text="154.4 MB"
+                    android:textColor="#FFFFFF"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
@@ -106,8 +103,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:singleLine="true"
-                    android:text="/ 2.00 GB"
-                    android:textColor="#9AA3B2"
+                    android:text="of 833.3 MB"
+                    android:textColor="#B8C2D4"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -115,9 +112,9 @@
                 android:id="@+id/dash_remaining"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
                 android:singleLine="true"
-                android:text="576 MB remaining · 72%"
+                android:text="679.0 MB left · 18%"
                 android:textColor="#2FD6A0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -125,7 +122,7 @@
             <ImageView
                 android:id="@+id/dash_hbar"
                 android:layout_width="match_parent"
-                android:layout_height="7dp"
+                android:layout_height="6dp"
                 android:layout_marginTop="7dp"
                 android:contentDescription="Usage progress"
                 android:scaleType="fitXY" />
@@ -133,8 +130,8 @@
 
         <ImageView
             android:id="@+id/dash_ring"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
             android:contentDescription="Usage ring indicator"
             android:scaleType="fitCenter" />
     </LinearLayout>
